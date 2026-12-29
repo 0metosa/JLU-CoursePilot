@@ -29,6 +29,7 @@
   return {fixed,term:document.body.innerText.match(/\d{4}-\d{4}学年第\d学期/)?.[0]||'当前学期'}
  }
  const batch=new URL(location.href).searchParams.get('batchId')
+ if(request.op==='session')return {batch,active:!!batch&&location.pathname==='/xsxk/elective/grablessons'&&document.body.innerText.includes('收藏课程')&&document.body.innerText.includes('退出')}
  if(location.pathname!=='/xsxk/elective/grablessons'||!batch)fail('请进入选课批次并打开「收藏课程」')
  const messages=()=>all('.el-message,.el-notification,.el-message-box,.el-dialog,[role=alert]').map(e=>e.innerText.trim()).filter(Boolean)
  if(request.op==='result')return {messages:messages()}

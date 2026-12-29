@@ -7,22 +7,64 @@ main{max-width:1380px;margin:auto;padding:24px 4% 60px}header,.line,nav{display:
 h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:-1px}h2{font-size:17px}small,.sub{font-size:13px;color:var(--muted)}strong{color:var(--accent)}
 button,input,select{border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;border-radius:6px;padding:6px 11px;min-height:34px;caret-color:var(--accent)}button,select{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .primary{background:var(--accent);color:var(--paper);border-color:transparent;font-weight:bold;padding:9px 22px}.primary:hover{background:var(--accent);filter:brightness(1.12)}
-nav{border-bottom:1px solid var(--line);margin:20px 0}nav button{border:none;border-radius:0;background:none;padding:10px 14px}nav .active{color:var(--accent);font-weight:bold;box-shadow:inset 0 -3px var(--accent)}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:22px}aside{align-self:start;position:sticky;top:15px;background:var(--paper);border-top:4px solid var(--accent);padding:20px}aside>*{margin-bottom:13px}aside button,aside input{width:100%}
 .group{margin:14px 0 22px;background:var(--paper);border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .group>.line{background:var(--soft);padding:9px 14px}.row{padding:14px;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid var(--line)}
 .row button,.row select{font-size:13px;padding:4px 8px}.row b{font-size:16px}.warn{color:var(--warn)}.note{padding:12px 15px;background:var(--soft);margin-bottom:16px;border-radius:6px}
 #log{max-height:230px;overflow:auto;overflow-wrap:anywhere;font-size:13px}#log div{border-top:1px solid var(--line);padding:6px 0}
 table{border-collapse:collapse;width:100%;background:var(--paper);table-layout:fixed;font-size:13px}td,th{padding:7px;border:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}
-@media(max-width:970px){.grid{grid-template-columns:1fr}aside{position:static}.row{grid-template-columns:48px 1fr}.row>.line{grid-column:2}}
+body{--bg:#f5f8f7;--line:#dfe8e4;--accent:#09684e;--soft:#e4f3eb;--muted:#586e66;--ink:#172f29;--side:206px;font-size:14px}
+body.dark{--bg:#0d1721;--ink:#edf8f6;--muted:#b1c7d1;--accent:#64dfcf;--soft:#1d3c40;--line:#30414c}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--paper);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:28px 15px 18px;overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;margin:0 6px 32px;font:700 20px 'Segoe UI',sans-serif;letter-spacing:-.6px}
+.brand small{display:block;font:12px 'Microsoft YaHei UI';letter-spacing:2px;margin-top:3px}
+.brand svg{width:36px;height:40px;color:var(--accent)}
+nav{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+nav button,#demo{display:flex;align-items:center;gap:15px;padding:12px 16px;text-align:left;border:0;background:none;color:var(--muted);font-size:15px;border-radius:8px}
+nav button:hover,#demo:hover{background:var(--bg)}nav .active{background:var(--soft);color:var(--accent);font-weight:600}
+nav svg,button svg{width:19px;height:19px;flex:none;vertical-align:middle}
+nav button:nth-child(7){margin-top:18px}
+#demo{margin-top:auto;font-size:13px;padding-top:14px}
+main{margin:0 0 0 var(--side);max-width:none;padding:0}
+header{height:73px;padding:0 4.5%;border-bottom:1px solid var(--line);background:var(--paper);gap:16px}
+h1{font-size:21px}header small{border-left:1px solid var(--line);padding-left:16px}
+section,footer,#status,#log{max-width:1090px;margin:auto}
+.content{padding:26px 4.5% 42px}
+#status:empty,.note:empty,[hidden]{display:none!important}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:25px}
+.metric,.sheet{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:0 3px 6px #11382b03}
+.metric{padding:17px 21px;display:flex;align-items:center;gap:15px;color:var(--muted)}
+.metric b{display:block;color:var(--ink);font:600 30px/1.25 'Segoe UI'}
+.metric svg{width:24px;height:24px}
+.tile{background:var(--soft);color:var(--accent);padding:12px;border-radius:12px;display:flex}
+.sheet{padding:0 24px}.sheet>.line,.setting{padding:18px 0}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) 18% 18% 24px;border-top:1px solid var(--line);gap:12px;align-items:center;min-height:66px}
+.plan label{display:flex;gap:12px;align-items:center;font-size:15px;font-weight:600}
+input[type=checkbox]{min-height:auto;width:16px;height:16px;margin:0;vertical-align:middle}
+.plain{border:0;background:none;padding:4px;color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-size:13px}
+.pill:before{content:'';width:7px;height:7px;background:currentColor;border-radius:50%}
+.subdued{color:var(--muted)}
+.welcome{padding:32px 0 42px;text-align:center;border-top:1px solid var(--line)}.welcome p{margin:8px 0 18px;color:var(--muted)}
+#start{width:100%;font-size:17px;min-height:52px;border-radius:10px;margin-top:12px}
+#stop{color:var(--warn);border-color:currentColor}
+#log{max-height:none;background:var(--paper);border-radius:10px;padding:10px 20px;font-size:14px}
+#log:empty:before{content:'本次还没有运行记录。';color:var(--muted)}
+#log div{padding:12px 0}
+#log div:first-child{border:0}
+@media(max-width:970px){body{--side:166px}.brand{font-size:16px;margin-left:0}.brand svg{width:28px}nav button{padding:10px;gap:10px}.metric{padding:13px;gap:10px}.tile{padding:8px}.metrics{gap:10px}.content{padding:20px 3%}.sheet{padding:0 16px}.plan{gap:6px}.row{grid-template-columns:48px 1fr}.row>.line{grid-column:2}}
+.pill.warn,.plain.warn{color:var(--warn)}
+.plan .plain{font-size:22px}
+nav button.active:hover{background:var(--soft)}
+#running:not([hidden]){margin-bottom:10px}
 </style>
-<main><header><div><strong>COURSEPILOT　/　吉大</strong><h1>我的选课计划</h1></div>
-<button class="push" id="theme">切换深色</button><button id="demo">载入演练</button><button id="sync" class="primary">同步课表与收藏</button></header>
-<nav id="nav"></nav><div id="status" role="status"></div>
-<div class="grid"><section id="view"></section><aside>
-<h2 id="title">执行计划</h2><p id="stats" class="sub"></p>
-<label for="at" class="sub">本机时间 · 留空立即开始</label><input id="at" type="datetime-local" step="1">
-<button class="primary" id="start">开始</button><button hidden id="stop">停止后续操作</button>
-<p id="clock" aria-live="polite"></p>
-<h2>任务记录</h2><div id="log" role="log"></div></aside></div></main>
-<script>/*ENGINE*/</script><script>/*APP*/</script></html>
+<aside><div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg><div>CoursePilot<small>吉大选课助手</small></div></div>
+<nav id="nav"></nav><button id="demo">载入演练</button></aside>
+<main><header><h1 id="title"></h1><small id="stats"></small><button class="push" id="login">登录吉大</button></header>
+<div class="content"><div class="line" id="running"><p id="clock" aria-live="polite"></p><button class="push" hidden id="stop">停止后续操作</button></div>
+<div id="status" role="status"></div><section id="view"></section>
+<footer><div class="line" style="margin-top:18px"><span id="checks"></span><label class="push"><input id="schedule" type="checkbox"> 定时开始</label><input hidden id="at" aria-label="本机时间" type="datetime-local" step="1"></div>
+<button class="primary" id="start">一键开始选课</button></footer>
+<div hidden id="log" role="log"></div>
+<div hidden id="controls"><button id="theme">切换深色</button><button id="sync">同步课程</button></div>
+</div></main>
+<script>/*ENGINE*/</script><script>/*SMOKE*/ /*APP*/</script></html>

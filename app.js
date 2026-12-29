@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let p=null,page=0,busy=false,cancel=false,seq=0,week=1,query='',free=false
+let p=null,page=5,busy=false,cancel=false,seq=0,week=1,query='',free=false
 const pending=new Map(),host=window.chrome?.webview
 host?.addEventListener('message',({data:{key,data}})=>pending.get(key)?.(data))
 function rpc(op,params={}){
@@ -63,20 +63,23 @@ function filterList(){
  $('results').innerHTML=p.list.filter(c=>(!free||!fixedHits(c).length)&&[c.name,c.teacher,c.id,c.time].join(' ').includes(query)).map(row).join('')||'没有匹配的班次'
 }
 function draw(){
- $('nav').innerHTML=['志愿顺序','收藏筛选','冲突明细','周课表','找课与选课'].map((v,i)=>'<button class="'+(i===page?'active':'')+'" onclick="page='+i+';draw()">'+v+'</button>').join('')
- $('title').textContent=p?.demo?'模拟演练':'执行计划'
- $('stats').textContent=p?p.term+' · '+p.list.length+' 个班次 · 已启用 '+p.groups.filter(g=>g.on).length+' 组':'尚未载入课程'
+ chromeUI()
  $('start').disabled=busy||!p?.groups.some(g=>g.on)
- $('start').textContent=(p?.demo?'模拟':'')+($('at').value?'定时开始':'立即开始')
+ $('start').textContent=(p?.demo?'模拟':'')+($('at').value?'定时开始':'一键开始选课')
  for(const id of ['sync','demo','at'])$(id).disabled=busy
  $('stop').hidden=!busy
  $('view').inert=busy
  let html=''
- if(!p)html='<h2>准备你的第一份计划</h2><div class="group" style="padding:24px;line-height:2.5">01　打开顶部「官网 · 登录与批次」，登录后选择本次选课批次。<br>02　在官网查询课程并收藏，停留在「收藏课程」列表。<br>03　打开「官网 · 我的课表」，确认学期正确并等待加载。<br>04　回到「选课计划」，点击「同步课表与收藏」。</div><p>想先试试？点击「载入演练」，用虚构课程体验满员切换。</p>'
+ if(page===7)html=settings()
+ else if(page===6)html=''
+ else if(page===5)html=dashboard()
+ else if(!p)html='<div class="sheet welcome"><h2>尚未同步课程</h2><p>登录后即可查看本学期课程，也可以先载入演练。</p><button class="primary" onclick="go(5)">返回控制台</button></div>'
  else if(page===0)html='<div class="line"><h2>按组依次执行，每组最多选一门</h2><button class="push" id="save">保存顺序与策略</button></div><p class="sub">↑ ↓ 调整优先级，选择组号可跨组移动。取消勾选会跳过整组。</p>'+p.groups.map((g,i)=>`<div class="group"><div class="line"><label><input type="checkbox" ${g.on?'checked':''} onchange="p.groups[${i}].on=this.checked;draw()"> 第 ${i+1} 组</label><small>${g.ids.length} 个志愿</small><select class="push" onchange="p.groups[${i}].mode=this.value">${options([['next','自动尝试备选'],['first','只接受首选'],['ask','每次询问']],g.mode)}</select></div>${g.ids.map(id=>row(course(id))).join('')}</div>`).join('')
  else if(page===1)html='<div class="line"><input placeholder="课程、教师、地点或班号" value="'+esc(query)+'" oninput="query=this.value;filterList()"><label><input type="checkbox" '+(free?'checked':'')+' onchange="free=this.checked;filterList()"> 隐藏与课表冲突的班次</label></div><div class="group" id="results"></div>'
  else html=page===4?catalogView():page===2?conflicts():timetable()
  $('view').innerHTML=html
+ if($('syncSlot')){$('syncSlot').append($('sync'));$('sync').disabled=busy||!!p?.demo}
+ if($('themeSlot'))$('themeSlot').append($('theme'))
  if($('matches'))catalogRows()
  if($('results'))filterList()
  if($('save'))$('save').onclick=async()=>{try{if(p.demo)throw Error('演练配置仅本次有效');await rpc('save',{plan:{batch:p.batch,groups:p.groups}});note('已保存本机最近一份计划，同批次相同班次重新同步时恢复')}catch(e){note(e.message)}}
@@ -88,7 +91,7 @@ function prepare(list,fixed,term,demo=false){
 $('demo').onclick=()=>{
  if(p&&!confirm('替换当前未保存的计划？'))return
  p=prepare([['城市观察','1-12周 星期二 1-2节'],['世界建筑','2-16周 星期二 1-2节'],['声音与设计','1-8周 星期三 9-11节'],['电影赏析','3-10周 星期五 5-6节']].map(([name,time],i)=>({id:'TEST0'+i+'[01]',name,time,teacher:'示范教师',credit:2,full:i===0})),[{name:'基础实验',time:'5-7周 星期五 5-8节'}],'示例学期',true)
- resetCat();page=0;note('本地演练 · 不访问官网。首选模拟满员，可勾选其他班次测试。');draw()
+ resetCat();page=5;note('本地演练 · 不访问官网。首选模拟满员，可勾选其他班次测试。');draw()
 }
 async function read(){
  const {fixed,term}=await rpc('table'),{list,batch}=await rpc('list')
@@ -97,13 +100,13 @@ async function read(){
 }
 $('sync').onclick=async()=>{
  if(p&&!confirm('重新同步会替换未保存的调整，继续吗？'))return
- busy=true;p=null;draw();note('正在读取官网页面…')
+ busy=true;cancel=false;p=null;draw();note('正在读取官网页面…')
  try{
-  p=await read()
+  p=await syncSchool()
   resetCat()
   const saved=(await rpc('load')).plan
   if(saved?.batch===p.batch&&JSON.stringify(saved.groups.flatMap(g=>g.ids).sort())===JSON.stringify(p.list.map(c=>c.id).sort()))p.groups=saved.groups
-  page=0;note('已读取当前列表 '+p.list.length+' 个班次。点击「找课与选课」查找剩余时间能上的课。')
+  page=5;note('已读取当前列表 '+p.list.length+' 个班次。点击「找课与选课」查找剩余时间能上的课。')
  }catch(e){note(e.message)}
  finally{busy=false;draw()}
 }
@@ -154,3 +157,5 @@ $('start').onclick=async()=>{
 }
 $('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'切换浅色':'切换深色'}
 draw()
+
+setupLogin()

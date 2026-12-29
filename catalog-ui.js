@@ -122,6 +122,7 @@ async function scan(){
 }
 async function act(i,save){
  if(busy)return
+ if(p.stale)return recovery('请先回控制台同步课程，再继续操作。')
  const c=cat.rows[i],state=inspectCourse(c,p,cat.mode)
  if(!save&&!state.clear||state.saved||state.enrolled||state.unknown)return
  if(!p.demo&&!confirm((save?'将收藏并加入志愿，不提交选课':'立即提交这一班次的真实选课')+'\n'+c.name+' '+c.id+' '+c.teacher+'\n'+c.time))return
@@ -147,18 +148,28 @@ async function act(i,save){
   if(save){
    let item=c
    if(!p.demo){
+    let confirmed=false
     for(let j=0;j<24;j++){
      await wait(250)
-     const {messages}=await rpc('result')
-     if(!messages.length&&j>1)break
+     const {messages,prompt}=await rpc('result')
+     if(prompt){
+      if(cancel)throw Error('已停止，请核对官网提示')
+      if(!confirmed){
+       await rpc('confirmFavorite',{batch:p.batch})
+       confirmed=true
+      }
+      continue
+     }
+     if(!messages.length&&j>4)break
      if(messages.length&&!messages.every(s=>/收藏成功|成功收藏/.test(s)))throw Error(messages.join(' '))
     }
     const {list}=await restoreFavorites()
     item=list.find(x=>x.id===c.id)
     if(!item||list.length!==p.list.length+1||p.list.some(x=>!list.some(y=>y.id===x.id&&y.time===x.time)))throw Error('收藏结果待核对')
-    p.snapshot=JSON.stringify(list)
+    const snapshot=JSON.stringify(list)
     item=normalizeCourse(item)
     if(!item.slots.length)throw Error('收藏时间待核对')
+    p.snapshot=snapshot
    }
    p.list.push(item)
    const g=p.groups.find(g=>g.ids.every(id=>overlap(item,course(id))||item.name===course(id).name))
@@ -174,7 +185,7 @@ async function act(i,save){
   }
  }catch(e){
   if(!p.demo&&!sent)try{await restoreFavorites()}catch{}
-  if(sent){p=null;note(e.message+'。请核对官网结果并重新同步。')}
+  if(sent){recovery(e.message+'。请核对官网结果并重新同步。')}
   else note(e.message)
  }finally{busy=false;draw()}
 }

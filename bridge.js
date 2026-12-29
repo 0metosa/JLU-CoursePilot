@@ -32,8 +32,19 @@
  if(request.op==='session')return {batch,active:!!batch&&location.pathname==='/xsxk/elective/grablessons'&&document.body.innerText.includes('收藏课程')&&document.body.innerText.includes('退出')}
  if(location.pathname!=='/xsxk/elective/grablessons'||!batch)fail('请进入选课批次并打开「收藏课程」')
  const messages=()=>all('.el-message,.el-notification,.el-message-box,.el-dialog,[role=alert]').map(e=>e.innerText.trim()).filter(Boolean)
- if(request.op==='result')return {messages:messages()}
- if(messages().length)fail('请先检查并关闭官网提示框')
+ const dialogs=all('.el-message-box,.el-dialog,[role=dialog],[role=alertdialog]').filter(e=>!e.querySelector('.el-message-box,.el-dialog'))
+ const prompt=dialogs[0]?.innerText.trim()
+ if(request.op==='confirmFavorite'){
+  const box=dialogs[0]
+  const question=box?.querySelector('.el-message-box__message')?.innerText.trim()
+  const buttons=box?all('button',box).filter(b=>b.innerText.trim()==='确定'&&!b.disabled):[]
+  if(batch!==request.batch||dialogs.length!==1||question!=='确认收藏该课程吗？'||buttons.length!==1||box.querySelector('input,textarea'))fail('请在官网核对收藏提示')
+  buttons[0].click()
+  return {confirmed:true}
+ }
+ if(request.op==='result')return {messages:messages(),prompt}
+ if(dialogs.length)fail('官网有待处理的提示，请点击「查看官网提示」')
+ if(messages().some(m=>!/^(收藏成功|成功收藏|选课成功)[！!。]?$/.test(m)))fail('官网提示：'+messages()[0].slice(0,100))
  if(request.op.startsWith('catalog')){
   if(request.batch!==batch)fail('选课批次有变，请重新同步')
   const labels=['推荐课程','全校课程查询','通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','收藏课程']

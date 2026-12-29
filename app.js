@@ -14,6 +14,15 @@ function rpc(op,params={}){
 }
 function log(s){let el=document.createElement('div');el.textContent=new Date().toLocaleTimeString()+'  '+s;$('log').prepend(el)}
 function note(s){$('status').innerHTML=s?'<div class="note">'+esc(s)+'</div>':''}
+function recovery(message){
+ if(p)p.stale=true
+ log(message)
+ note(message)
+ const button=document.createElement('button')
+ button.textContent='查看官网提示'
+ button.onclick=openSchool
+ $('status').firstChild.append(' ',button)
+}
 const groupOf=c=>p.groups.findIndex(g=>g.ids.includes(c.id))
 const course=id=>p.list.find(c=>c.id===id)
 const times=c=>[...new Set(c.slots.map(x=>'周'+x.d+' '+x.a+'–'+x.b+'节'))].join(' / ')
@@ -64,7 +73,7 @@ function filterList(){
 }
 function draw(){
  chromeUI()
- $('start').disabled=busy||!p?.groups.some(g=>g.on)
+ $('start').disabled=busy||p?.stale||!p?.groups.some(g=>g.on)
  $('start').textContent=(p?.demo?'模拟':'')+($('at').value?'定时开始':'一键开始选课')
  for(const id of ['sync','demo','at'])$(id).disabled=busy
  $('stop').hidden=!busy
@@ -99,15 +108,21 @@ async function read(){
  return {...prepare(list,fixed,term),snapshot,stamp,batch}
 }
 $('sync').onclick=async()=>{
- if(p&&!confirm('重新同步会替换未保存的调整，继续吗？'))return
- busy=true;cancel=false;p=null;draw();note('正在读取官网页面…')
+ const old=p
+ busy=true;cancel=false;draw();note('正在读取官网页面…')
  try{
-  p=await syncSchool()
+  const next=await syncSchool()
+  const saved=old?.batch===next.batch?old:(await rpc('load')).plan
+  if(saved?.batch===next.batch){
+   const ids=new Set(next.list.map(c=>c.id))
+   const groups=saved.groups.map(g=>({...g,ids:g.ids.filter(id=>ids.delete(id))})).filter(g=>g.ids.length)
+   next.groups=groups.concat(suggest(next.list.filter(c=>ids.has(c.id))))
+  }
+  p=next
+  connected=true
   resetCat()
-  const saved=(await rpc('load')).plan
-  if(saved?.batch===p.batch&&JSON.stringify(saved.groups.flatMap(g=>g.ids).sort())===JSON.stringify(p.list.map(c=>c.id).sort()))p.groups=saved.groups
   page=5;note('已读取当前列表 '+p.list.length+' 个班次。点击「找课与选课」查找剩余时间能上的课。')
- }catch(e){note(e.message)}
+ }catch(e){if(!connected)p=null;recovery(e.message)}
  finally{busy=false;draw()}
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))

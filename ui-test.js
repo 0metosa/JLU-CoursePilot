@@ -86,7 +86,13 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  document.querySelector('.btn-next').disabled=n===2
  tbody.innerHTML='<tr><td>X'+n+' [01]<br>课程详情<br>教学班详情</td><td>绘画'+n+'</td><td>教师</td><td>2-8周 星期'+(n===1?'三':'四')+' 第1节-第2节</td><td>100</td><td>0</td><td>美育</td><td>2</td><td><button onclick="success()">选择</button><button onclick="star()" title="收藏"></button></td></tr>'
  }
- function star(){fav+='<tr><td>X2[01]<br>绘画2</td><td>教师</td><td>2-8周 星期四 第1节-第2节</td><td>2</td><td><a>选课</a> 取消收藏</td></tr>'}
+ function star(){
+  document.querySelector('#toast').innerHTML='<div class="el-message-box" role="dialog"><div class="el-message-box__message">确认收藏该课程吗？</div><button>取消</button><button onclick="saveStar()">确定</button></div>'
+ }
+ function saveStar(){
+  document.querySelector('#toast').innerHTML='<div class="el-message">收藏成功</div>'
+  fav+='<tr><td>X2[01]<br>绘画2</td><td>教师</td><td>2-8周 星期四 第1节-第2节</td><td>2</td><td><a>选课</a> 取消收藏</td></tr>'
+ }
  function success(){document.querySelector('#toast').innerHTML='<div class="el-message">选课成功</div>'}
  const tabs=document.querySelectorAll('.el-menu-item')
  tabs.forEach((e,i)=>e.onclick=()=>{tabs.forEach(x=>x.classList.remove('is-active'));e.classList.add('is-active');if(i)tbody.innerHTML=fav;else show(1)})
@@ -114,6 +120,13 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.waitForSelector('text=已收藏 绘画2',{timeout:12000})
  await main.locator('nav').getByText('志愿管理',{exact:true}).click()
  assert.equal(await main.locator('.group').count(),2)
+ await fixture.evaluate(()=>{star();document.querySelector('.el-message-box__message').innerText='确认选课吗？'})
+ assert.ok((await run({op:'confirmFavorite',batch})).error)
+ await main.locator('nav button').first().click()
+ await main.click('#sync')
+ await main.waitForSelector('button:text("查看官网提示")')
+ assert.equal(await main.locator('.plan').count(),2)
+ assert.ok(await main.isDisabled('#start'))
  await fixture.setContent('<li class="el-menu-item is-active">推荐课程</li><table><tr><td>XX<br>课程详情</td><td>写作</td><td>2</td><td></td><td></td><td></td><td>2</td><td><div class="el-table__expand-icon el-table__expand-icon--expanded"></div></td></tr><tr><td colspan="8">'+[1,2].map(n=>'[0'+n+' ]教师'+n+'<br>1-16周 星期二 1-2节<br>课容量: 10人<br><button>选择</button><button title="收藏"></button><br>').join('')+'</td></tr></table>')
  const nested=await run({op:'catalogRead',batch,section:'推荐课程'})
  assert.deepEqual(nested.rows.map(x=>x.id),['XX[01]','XX[02]'])

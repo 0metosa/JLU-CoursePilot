@@ -165,7 +165,9 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.getByText('查询并筛选',{exact:true}).click()
  await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
  const before=dialogs
+ await main.waitForFunction(()=>!busy&&!document.querySelector('#view').inert)
  await main.getByLabel('查找班次').fill('绘画')
+ assert.equal(await main.evaluate(()=>cat.key),'绘画')
  await main.evaluate(()=>p.groups[0].mode='ask')
  await fixture.evaluate(()=>{
   const original=star

@@ -78,11 +78,14 @@ async function expandCourse(code){
  }
  throw Error('教学班未能加载 '+code)
 }
-async function restoreFavorites(){
+async function restoreFavorites(expectedId){
  await catalogRpc('Open',{section:'收藏课程'})
  await wait(500)
  for(let j=0;j<15;j++){
-  try{const d=await rpc('list');if(d.batch===p.batch)return d}catch{}
+  try{
+   const d=await rpc('list')
+   if(d.batch===p.batch&&(!expectedId||d.list.some(x=>x.id===expectedId)))return d
+  }catch{}
   await wait(300)
  }
  throw Error('请检查官网收藏列表并重新同步')
@@ -125,7 +128,7 @@ async function act(i,save){
  if(p.stale)return recovery('请先回控制台同步课程，再继续操作。')
  const c=cat.rows[i],state=inspectCourse(c,p,cat.mode)
  if(!save&&!state.clear||state.saved||state.enrolled||state.unknown)return
- if(!p.demo&&!confirm((save?'将收藏并加入志愿，不提交选课':'立即提交这一班次的真实选课')+'\n'+c.name+' '+c.id+' '+c.teacher+'\n'+c.time))return
+ if(!p.demo&&!save&&!confirm('立即提交这一班次的真实选课\n'+c.name+' '+c.id+' '+c.teacher+'\n'+c.time))return
  busy=true;cancel=false;draw()
  let sent=false
  try{
@@ -143,27 +146,34 @@ async function act(i,save){
    if(c.code)await expandCourse(c.code)
    if(cancel)return
    sent=true
-   await catalogRpc('Act',{id:c.id,name:c.name,teacher:c.teacher,time:c.time,page:c.n,save})
+   const result=await catalogRpc('Act',{id:c.id,name:c.name,teacher:c.teacher,time:c.time,page:c.n,save})
+   if(!result.sent)throw Error('班次仍在加载，请稍后重试')
   }
   if(save){
    let item=c
    if(!p.demo){
-    let confirmed=false
-    for(let j=0;j<24;j++){
-     await wait(250)
+    note('正在收藏 '+c.name+'…')
+    let confirmed=false,success=false
+    const deadline=Date.now()+9000
+    while(Date.now()<deadline){
+     await wait(200)
      const {messages,prompt}=await rpc('result')
      if(prompt){
       if(cancel)throw Error('已停止，请核对官网提示')
       if(!confirmed){
-       await rpc('confirmFavorite',{batch:p.batch})
-       confirmed=true
+       const reply=await rpc('confirmFavorite',{batch:p.batch})
+       confirmed=reply.confirmed
+       if(confirmed)note('已确认收藏，正在核对 '+c.name+'…')
       }
       continue
      }
-     if(!messages.length&&j>4)break
-     if(messages.length&&!messages.every(s=>/收藏成功|成功收藏/.test(s)))throw Error(messages.join(' '))
+     if(!messages.length){if(success)break;continue}
+     if(!messages.every(s=>/^(收藏成功|成功收藏)[！!。]?$/.test(s)))throw Error(messages.join(' '))
+     success=true
+     if(confirmed)break
     }
-    const {list}=await restoreFavorites()
+    note('正在核对收藏列表…')
+    const {list}=await restoreFavorites(c.id)
     item=list.find(x=>x.id===c.id)
     if(!item||list.length!==p.list.length+1||p.list.some(x=>!list.some(y=>y.id===x.id&&y.time===x.time)))throw Error('收藏结果待核对')
     const snapshot=JSON.stringify(list)
@@ -185,7 +195,7 @@ async function act(i,save){
   }
  }catch(e){
   if(!p.demo&&!sent)try{await restoreFavorites()}catch{}
-  if(sent){recovery(e.message+'。请核对官网结果并重新同步。')}
+  if(sent){recovery(e.message+'。请先重新同步课程，核对结果。')}
   else note(e.message)
  }finally{busy=false;draw()}
 }

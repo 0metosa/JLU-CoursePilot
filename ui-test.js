@@ -65,7 +65,8 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  })
  await fixture.reload()
  await main.evaluate(()=>{rpc=window.simulate;document.querySelector('#at').value=''})
- main.on('dialog',d=>d.accept())
+ let dialogs=0
+ main.on('dialog',d=>{dialogs++;return d.accept()})
  await main.click('#login')
  await main.locator('nav button').first().click()
  await main.click('#sync')
@@ -87,7 +88,7 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  tbody.innerHTML='<tr><td>X'+n+' [01]<br>课程详情<br>教学班详情</td><td>绘画'+n+'</td><td>教师</td><td>2-8周 星期'+(n===1?'三':'四')+' 第1节-第2节</td><td>100</td><td>0</td><td>美育</td><td>2</td><td><button onclick="success()">选择</button><button onclick="star()" title="收藏"></button></td></tr>'
  }
  function star(){
-  document.querySelector('#toast').innerHTML='<div class="el-message-box" role="dialog"><div class="el-message-box__message">确认收藏该课程吗？</div><button>取消</button><button onclick="saveStar()">确定</button></div>'
+  document.querySelector('#toast').innerHTML='<div role="dialog"><div class="el-message-box"><div class="el-message-box__content"><div class="el-message-box__message">确认收藏该课程吗？</div><div style="display:none"><input></div></div><button>取消</button><button onclick="saveStar()">确 定</button></div></div>'
  }
  function saveStar(){
   document.querySelector('#toast').innerHTML='<div class="el-message">收藏成功</div>'
@@ -116,11 +117,25 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.locator('nav').getByText('找课与选课',{exact:true}).click()
  await main.getByText('查询并筛选').click()
  await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
+ const before=dialogs
+ await fixture.evaluate(()=>{
+  const original=star
+  star=()=>setTimeout(original,1800)
+  const open=document.querySelectorAll('.el-menu-item')[1]
+  const refresh=open.onclick
+  open.onclick=()=>{refresh();tbody.lastElementChild.remove();setTimeout(refresh,950)}
+ })
  await main.getByText('收藏并加入志愿').click()
  await main.waitForSelector('text=已收藏 绘画2',{timeout:12000})
+ assert.equal(dialogs,before)
  await main.locator('nav').getByText('志愿管理',{exact:true}).click()
  assert.equal(await main.locator('.group').count(),2)
- await fixture.evaluate(()=>{star();document.querySelector('.el-message-box__message').innerText='确认选课吗？'})
+ await fixture.evaluate(()=>star())
+ await fixture.waitForSelector('.el-message-box')
+ assert.ok((await run({op:'confirmFavorite',batch:'other'})).error)
+ await fixture.evaluate(()=>document.querySelector('.el-message-box input').parentElement.style.display='block')
+ assert.ok((await run({op:'confirmFavorite',batch})).error)
+ await fixture.evaluate(()=>{document.querySelector('.el-message-box input').remove();document.querySelector('.el-message-box__message').innerText='确认选课吗？'})
  assert.ok((await run({op:'confirmFavorite',batch})).error)
  await main.locator('nav button').first().click()
  await main.click('#sync')

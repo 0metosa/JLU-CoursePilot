@@ -32,13 +32,18 @@
  if(request.op==='session')return {batch,active:!!batch&&location.pathname==='/xsxk/elective/grablessons'&&document.body.innerText.includes('收藏课程')&&document.body.innerText.includes('退出')}
  if(location.pathname!=='/xsxk/elective/grablessons'||!batch)fail('请进入选课批次并打开「收藏课程」')
  const messages=()=>all('.el-message,.el-notification,.el-message-box,.el-dialog,[role=alert]').map(e=>e.innerText.trim()).filter(Boolean)
- const dialogs=all('.el-message-box,.el-dialog,[role=dialog],[role=alertdialog]').filter(e=>!e.querySelector('.el-message-box,.el-dialog'))
+ const dialogSelector='.el-message-box,.el-dialog,[role=dialog],[role=alertdialog]'
+ const dialogs=all(dialogSelector).filter(e=>!all(dialogSelector,e).length)
  const prompt=dialogs[0]?.innerText.trim()
  if(request.op==='confirmFavorite'){
   const box=dialogs[0]
-  const question=box?.querySelector('.el-message-box__message')?.innerText.trim()
-  const buttons=box?all('button',box).filter(b=>b.innerText.trim()==='确定'&&!b.disabled):[]
-  if(batch!==request.batch||dialogs.length!==1||question!=='确认收藏该课程吗？'||buttons.length!==1||box.querySelector('input,textarea'))fail('请在官网核对收藏提示')
+  if(!box)return {confirmed:false}
+  const content=box.querySelector('.el-message-box__content,.el-dialog__body')||box.querySelector('.el-message-box__message')
+  const compact=s=>s.replace(/\s/g,'')
+  const question=compact((content||box).innerText)
+  const buttons=all('button',box).filter(b=>/^(确定|确认)$/.test(compact(b.innerText))&&!b.matches(':disabled,[aria-disabled=true],.is-disabled'))
+  const expected=content?/^确认收藏该课程吗[？?]?$/:/^(?:提醒|提示)?确认收藏该课程吗[？?]?(?:取消)?(?:确定|确认)$/
+  if(batch!==request.batch||dialogs.length!==1||!expected.test(question)||buttons.length!==1||all('input,textarea,select,iframe,[contenteditable=true]',box).length)fail('未能识别收藏提示：'+prompt.slice(0,100))
   buttons[0].click()
   return {confirmed:true}
  }

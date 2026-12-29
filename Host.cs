@@ -6,7 +6,10 @@ using System.Reflection;
 using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 class Pilot:Form{
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetThreadDpiAwarenessContext();
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
  readonly WebView2 ui=new WebView2(),site=new WebView2(),table=new WebView2();
  readonly JavaScriptSerializer json=new JavaScriptSerializer();
  readonly string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JLU.CoursePilot");
@@ -17,13 +20,16 @@ class Pilot:Form{
  Pilot(){
   Text="CoursePilot   /   吉大选课助手";Width=1280;Height=860;MinimumSize=new Size(850,630);
   StartPosition=FormStartPosition.CenterScreen;
+  SuspendLayout();
+  AutoScaleDimensions=new SizeF(96,96);
+  AutoScaleMode=AutoScaleMode.Dpi;
   var pages=new Panel{Dock=DockStyle.Fill};
   Controls.Add(pages);
   foreach(var v in new[]{ui,site,table}){v.Dock=DockStyle.Fill;pages.Controls.Add(v);}
-  var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=46,BackColor=Color.FromArgb(16,60,50),Padding=new Padding(8,4,0,0)};
+  var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,BackColor=Color.FromArgb(16,60,50),Padding=new Padding(8,4,0,4)};
   Controls.Add(bar);bar.SendToBack();
-  foreach(var label in new[]{"选课计划","官网 · 查询与收藏","官网 · 我的课表","刷新当前官网页"}){
-   var b=new Button{Text=label,AutoSize=true,Height=31,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,Font=new Font("Microsoft YaHei UI",10)};
+  foreach(var label in new[]{"选课计划","官网 · 登录与批次","官网 · 我的课表","刷新当前官网页"}){
+   var b=new Button{Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(6,2,6,2),FlatStyle=FlatStyle.Flat,ForeColor=Color.White,Font=new Font("Microsoft YaHei UI",10)};
    b.FlatAppearance.BorderSize=0;bar.Controls.Add(b);
    b.Click+=delegate{
     if(label=="选课计划"){ui.BringToFront();return;}
@@ -34,6 +40,7 @@ class Pilot:Form{
     target.BringToFront();
    };
   }
+  ResumeLayout(true);
   Shown+=async delegate{
    try{
     var env=await CoreWebView2Environment.CreateAsync(null,root);
@@ -69,15 +76,19 @@ class Pilot:Form{
     if(Array.IndexOf(Environment.GetCommandLineArgs(),"--smoke")>=0){
      ui.NavigationCompleted+=async(s,e)=>{
       var result=await ui.ExecuteScriptAsync("document.querySelector('#demo').click();document.querySelectorAll('.row').length");
-      Environment.ExitCode=result=="4"&&pages.Top>=bar.Height?0:2;
+      var ratio=await ui.ExecuteScriptAsync("window.devicePixelRatio");
+      using(var graphics=CreateGraphics()){
+       Console.WriteLine("PerMonitorV2: "+AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),new IntPtr(-4)));
+       Console.WriteLine("Windows DPI {0}, WebView scale {1}, page width {2}, toolbar {3}, last button {4}",graphics.DpiX,ratio,pages.Width,bar.Height,bar.Controls[3].Bottom);
+       Environment.ExitCode=result=="4"&&pages.Top>=bar.Height&&bar.Controls[3].Bottom<=bar.Height&&Math.Abs(graphics.DpiX/96.0-double.Parse(ratio,System.Globalization.CultureInfo.InvariantCulture))<0.01?0:2;
+      }
       Close();
      };
     }
-    ui.NavigateToString(Read("index").Replace("/*ENGINE*/",Read("engine")).Replace("/*APP*/",Read("app")));
+    ui.NavigateToString(Read("index").Replace("/*ENGINE*/",Read("engine")).Replace("/*APP*/",Read("catalog")+"\n"+Read("catalogUI")+"\n"+Read("app")));
     online=true;
    }catch(Exception ex){MessageBox.Show("请确认已安装 Edge WebView2 运行时。\n"+ex.Message);Close();}
   };
  }
  [STAThread]static void Main(){Application.EnableVisualStyles();Application.Run(new Pilot());}
 }
-

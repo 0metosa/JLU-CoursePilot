@@ -2,7 +2,7 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
 ;(async()=>{
  const b=await chromium.launch({channel:'chrome'})
  try{
- const main=await b.newPage({viewport:{width:1180,height:780}})
+ const main=await b.newPage({viewport:{width:1180,height:780},deviceScaleFactor:2})
  main.setDefaultTimeout(5000)
  main.on('pageerror',e=>{throw e})
  const fixture=await b.newPage()
@@ -21,7 +21,21 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  assert.ok((await run({...select,batch:'wrong'})).error)
  assert.ok((await run(select)).sent)
  assert.deepEqual((await run({op:'result'})).messages,['课容量已满'])
- await main.setContent(read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',read('app.js')))
+ await main.setContent(read('index.html').replace('/*ENGINE*/',read('engine.js')).replace('/*APP*/',[read('catalog.js'),read('catalog-ui.js'),read('app.js')].join('\n')))
+ await main.click('#demo')
+ await main.getByText('找课与选课',{exact:true}).click()
+ assert.equal(await main.locator('article').count(),2)
+ await main.getByLabel('结果类型').selectOption('all')
+ assert.match(await main.innerText('#matches'),/收藏 · 城市观察/)
+ assert.match(await main.innerText('#matches'),/已排 · 基础实验/)
+ await main.getByLabel('结果类型').selectOption('unknown')
+ assert.equal(await main.locator('article').count(),1)
+ await main.getByLabel('结果类型').selectOption('free')
+ await main.locator('article').first().getByText('模拟选课').click()
+ assert.equal(await main.locator('article').count(),1)
+ await main.getByText('收藏并加入志愿').click()
+ assert.equal(await main.locator('article').count(),0)
+ main.once('dialog',d=>d.accept())
  await main.click('#demo')
  await main.screenshot({path:'pine.png'})
  await main.click('#start')
@@ -45,7 +59,7 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
   if(op==='load')return {plan:null}
   if(op==='select')clicks.push(args.id)
   const res=await run({op,...args})
-  if(op==='result')await fixture.evaluate(()=>document.querySelector('div').innerText='')
+  if(op==='result')await fixture.evaluate(()=>document.querySelectorAll('.el-message').forEach(e=>e.innerText=''))
   return res
  })
  await fixture.reload()
@@ -57,6 +71,53 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.waitForSelector('text=本轮已结束')
  assert.deepEqual(clicks,list.map(c=>c.id))
  assert.match(await main.innerText('#status'),/新选中 1 门 练习2/)
+ await fixture.setContent(`<ul><li class="el-menu-item is-active">通识教育核心课</li><li class="el-menu-item">收藏课程</li></ul>
+ <input placeholder="请输入关键词"><button onclick="show(1)">搜索</button>
+ <table><thead><tr><th>课程号</th><th>课程名称</th><th>上课教师</th><th>上课时间地点</th><th>课容量</th><th>已选人数</th><th>校公选课类别</th><th>学分</th><th>操作</th></tr></thead><tbody></tbody></table>
+ <div class="el-pagination"><ul class="el-pager"><li class="active">1</li></ul><button class="btn-next" onclick="show(2)">下一页</button></div><div id="toast"></div>
+ <script>
+ let fav='<tr><td>FA[01]<br>示范</td><td>教师</td><td>1-10周 星期三 1-2节</td><td>2</td><td><a>选课</a> 取消收藏</td></tr>'
+ const tbody=document.querySelector('tbody')
+ function show(n){
+ document.querySelector('.el-pager li').innerText=n
+ document.querySelector('.btn-next').disabled=n===2
+ tbody.innerHTML='<tr><td>X'+n+' [01]<br>课程详情<br>教学班详情</td><td>绘画'+n+'</td><td>教师</td><td>2-8周 星期'+(n===1?'三':'四')+' 第1节-第2节</td><td>100</td><td>0</td><td>美育</td><td>2</td><td><button onclick="success()">选择</button><button onclick="star()" title="收藏"></button></td></tr>'
+ }
+ function star(){fav+='<tr><td>X2[01]<br>绘画2</td><td>教师</td><td>2-8周 星期四 第1节-第2节</td><td>2</td><td><a>选课</a> 取消收藏</td></tr>'}
+ function success(){document.querySelector('#toast').innerHTML='<div class="el-message">选课成功</div>'}
+ const tabs=document.querySelectorAll('.el-menu-item')
+ tabs.forEach((e,i)=>e.onclick=()=>{tabs.forEach(x=>x.classList.remove('is-active'));e.classList.add('is-active');if(i)tbody.innerHTML=fav;else show(1)})
+ show(1)
+ </script>`)
+ const firstPage=await run({op:'catalogRead',batch,section:'通识教育核心课'})
+ assert.equal(firstPage.rows[0].name,'绘画1')
+ assert.ok(firstPage.rows[0].canSave&&firstPage.more)
+ await fixture.getByText('收藏课程').click()
+ await main.click('#sync')
+ await main.getByText('找课与选课',{exact:true}).click()
+ await main.getByText('查询并筛选').click()
+ await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
+ assert.equal(await main.locator('article').count(),1)
+ assert.match(await main.innerText('#matches'),/绘画2/)
+ await main.getByText('直接选课',{exact:true}).click()
+ await main.waitForSelector('text=绘画2 已选中',{timeout:12000})
+ await main.click('#sync')
+ await main.getByText('找课与选课',{exact:true}).click()
+ await main.getByText('查询并筛选').click()
+ await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
+ await main.getByText('收藏并加入志愿').click()
+ await main.waitForSelector('text=已收藏 绘画2',{timeout:12000})
+ await main.getByText('志愿顺序',{exact:true}).click()
+ assert.equal(await main.locator('.group').count(),2)
+ await fixture.setContent('<li class="el-menu-item is-active">推荐课程</li><table><tr><td>XX<br>课程详情</td><td>写作</td><td>2</td><td></td><td></td><td></td><td>2</td><td><div class="el-table__expand-icon el-table__expand-icon--expanded"></div></td></tr><tr><td colspan="8">'+[1,2].map(n=>'[0'+n+' ]教师'+n+'<br>1-16周 星期二 1-2节<br>课容量: 10人<br><button>选择</button><button title="收藏"></button><br>').join('')+'</td></tr></table>')
+ const nested=await run({op:'catalogRead',batch,section:'推荐课程'})
+ assert.deepEqual(nested.rows.map(x=>x.id),['XX[01]','XX[02]'])
+ assert.ok(nested.rows[1].canSelect)
+ await fixture.setContent('<li class="el-menu-item is-active">全校课程查询</li><table><thead><tr><th>操作</th><th>课程号</th><th>课程名称</th><th>课序号</th><th>上课时间地点</th><th>学分</th><th>上课教师</th></tr></thead><tbody><tr><td><button>检查</button></td><td>ABC</td><td>阅读</td><td>03</td><td>1-2周 星期二 1-2节</td><td>2</td><td>示范</td></tr></tbody></table>')
+ const globalRows=await run({op:'catalogRead',batch,section:'全校课程查询'})
+ assert.equal(globalRows.rows[0].id,'ABC[03]')
+ assert.equal(globalRows.rows[0].canSelect,false)
+
  console.log('OK')
  }finally{await b.close()}
 })()

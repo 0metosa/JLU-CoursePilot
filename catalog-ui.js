@@ -1,0 +1,180 @@
+const sections=['通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','全校课程查询','推荐课程']
+let cat
+function resetCat(){
+ cat={rows:p?.demo?demoCatalog():[],mode:'all',type:0,key:'',keyword:'',day:'',filter:'free',pages:0}
+}
+function catalogView(){
+ return `<div class="line"><h2>找空闲时间的课</h2>
+ <select aria-label="课程范围" onchange="cat.type=+this.value;cat.rows=[];cat.pages=0;draw()">${options(sections.map((s,i)=>[i,s]),cat.type)}</select>
+ <input aria-label="官网关键词" id="kw" placeholder="官网关键词（可留空）" value="${esc(cat.keyword)}">
+ <button class="primary" onclick="scan()">查询并筛选</button></div>
+ ${cat.type===4?'<small>全校目录仅供查询，建议填写关键词。提交选课请切换到对应课程类别。</small>':''}
+ <div class="line" style="margin:15px 0"><select aria-label="避开范围" onchange="cat.mode=this.value;catalogRows()">${options([['all','避开已排课和全部收藏'],['first','避开已排课和启用的首选'],['fixed','仅避开已排课']],cat.mode)}</select>
+ <select aria-label="结果类型" onchange="cat.filter=this.value;catalogRows()">${options([['free','仅看空闲新课'],['all','全部班次'],['unknown','时间待核对']],cat.filter)}</select>
+ <select aria-label="星期" onchange="cat.day=this.value;catalogRows()">${options([['','星期不限'],...[...days].map(d=>[d,'周'+d])],cat.day)}</select>
+ <input aria-label="查找班次" placeholder="课程、班号、教师或地点" value="${esc(cat.key)}" oninput="cat.key=this.value;catalogRows()"></div>
+ <p class="sub" id="summary"></p><div id="matches"></div>`
+}
+function catalogRows(){
+ let count=0,unknown=0,clear=0,html=''
+ cat.rows.forEach((c,i)=>{
+  const state=inspectCourse(c,p,cat.mode)
+  if(state.unknown)unknown++
+  if(state.clear)clear++
+  if(cat.filter==='free'&&!state.clear||cat.filter==='unknown'&&!state.unknown||cat.day&&!c.slots.some(s=>s.d===cat.day)||![c.name,c.teacher,c.id,c.time,c.extra].join(' ').toLowerCase().includes(cat.key.trim().toLowerCase()))return
+  count++
+  const reason=state.enrolled?'已在课表':state.saved?'已收藏':state.unknown?'时间待核对':state.blocked.join('；')||'时间合适'
+  html+=`<article style="border-bottom:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere">
+  <div class="line"><h2>${esc(c.name)}</h2><small>${esc(c.id)} · ${esc(c.credit||'—')} 学分</small>
+  <strong class="push ${state.clear?'':'warn'}">${esc(reason)}</strong></div>
+  <div class="sub">${esc(c.teacher)}　${esc(c.extra||'')}</div>
+  <p>${esc(c.time||'未安排时间')}</p><div class="line" style="margin-top:8px">
+  ${c.canSave&&!state.saved&&!state.enrolled&&!state.unknown?'<button onclick="act('+i+',true)">收藏并加入志愿</button>':''}
+  ${c.canSelect&&state.clear?'<button class="primary" onclick="act('+i+',false)">'+(p.demo?'模拟选课':'直接选课')+'</button>':''}
+  ${!c.canSave&&!c.canSelect?'<small>此栏目未提供操作，请改查对应课程类别</small>':''}</div></article>`
+ })
+ $('summary').textContent='已读 '+cat.pages+' 页 · '+cat.rows.length+' 个班次 · 空闲新课 '+clear+' · 时间待核对 '+unknown+' · 当前显示 '+count
+ $('matches').innerHTML=html||'<p class="note">'+(cat.rows.length?'没有匹配班次，可切换到全部班次查看原因。':'选择类别后点击「读取该类课程」。')+'</p>'
+}
+const category=()=>sections[cat.type]
+function catalogRpc(op,args={}){
+ return rpc('catalog'+op,{section:category(),batch:p.batch,...args})
+}
+async function enterCatalog(){
+ await catalogRpc('Open')
+ await wait(600)
+ for(let j=0;j<20;j++){
+  const response=await catalogRpc('Search',{keyword:cat.keyword})
+  if(!response.loading)break
+  if(j===19)throw Error('官网加载超时')
+  await wait(350)
+ }
+ await wait(450)
+ const data=await catalogRpc('Read')
+ if(data.current>1){await catalogRpc('Page',{page:1});await wait(450)}
+}
+async function readPage(n,previous=''){
+ let last=''
+ for(let j=0;j<32;j++){
+  if(cancel)throw Error('读取已停止')
+  const data=await catalogRpc('Read')
+  if(data.current===n){
+   const key=JSON.stringify(data.codes?.length?data.codes:data.rows)
+   if(key!==previous&&key===last&&(data.rows.length||data.codes?.length||data.empty))return data
+   last=key
+  }
+  await wait(300)
+ }
+ throw Error('无法识别第 '+n+' 页的班次或页面未加载完成，已保留读取结果')
+}
+async function expandCourse(code){
+ await catalogRpc('Expand',{code})
+ for(let j=0;j<25;j++){
+  await wait(300)
+  if(cancel)throw Error('已停止')
+  const data=await catalogRpc('Read')
+  const group=data.rows?.filter(x=>x.code===code)
+  if(group?.length)return group
+ }
+ throw Error('教学班未能加载 '+code)
+}
+async function restoreFavorites(){
+ await catalogRpc('Open',{section:'收藏课程'})
+ await wait(500)
+ for(let j=0;j<15;j++){
+  try{const d=await rpc('list');if(d.batch===p.batch)return d}catch{}
+  await wait(300)
+ }
+ throw Error('请检查官网收藏列表并重新同步')
+}
+async function scan(){
+ if(busy)return
+ cat.keyword=$('kw').value.trim()
+ if(p.demo){cat.rows=demoCatalog().filter(x=>x.name.includes(cat.keyword));cat.pages=1;draw();return}
+ if(cat.type===4&&!cat.keyword&&!confirm('全校目录可能有数百页，读取会耗时较长。确认继续？'))return
+ busy=true;cancel=false;cat.rows=[];cat.pages=0;draw()
+ const seen=new Set()
+ try{
+  await enterCatalog()
+  let previous=''
+  for(let n=1;!cancel;n++){
+   note('正在读取'+category()+'第 '+n+' 页 · 可随时停止')
+   if(n>1){await catalogRpc('Page',{page:n});await wait(500)}
+   const data=await readPage(n,previous)
+   previous=JSON.stringify(data.codes?.length?data.codes:data.rows)
+   if(data.codes?.length){
+    data.rows=[]
+    for(const code of data.codes)data.rows.push(...await expandCourse(code))
+   }
+   for(const c of data.rows)if(!seen.has(c.id)){
+    seen.add(c.id);cat.rows.push(normalizeCourse({...c,n}))
+   }
+   cat.pages=n
+   if($('matches'))catalogRows()
+   if(!data.more||!data.rows.length)break
+  }
+  note((cancel?'已停止，保留部分结果':'已读取 '+category())+' · '+cat.pages+' 页，按当前课表和收藏筛选')
+ }catch(e){note(e.message)}
+ finally{
+  try{await restoreFavorites()}catch(e){note(e.message)}
+  busy=false;draw()
+ }
+}
+async function act(i,save){
+ if(busy)return
+ const c=cat.rows[i],state=inspectCourse(c,p,cat.mode)
+ if(!save&&!state.clear||state.saved||state.enrolled||state.unknown)return
+ if(!p.demo&&!confirm((save?'将收藏并加入志愿，不提交选课':'立即提交这一班次的真实选课')+'\n'+c.name+' '+c.id+' '+c.teacher+'\n'+c.time))return
+ busy=true;cancel=false;draw()
+ let sent=false
+ try{
+  if(!p.demo){
+   note('正在核对课表、收藏和班次…')
+   const now=await read()
+   if(['batch','snapshot','stamp','term'].some(k=>now[k]!==p[k]))throw Error('课表或收藏变化，请重新同步')
+   await enterCatalog()
+   let previous=''
+   for(let n=1;n<=c.n;n++){
+    if(n>1){await catalogRpc('Page',{page:n});await wait(500)}
+    const data=await readPage(n,previous)
+    previous=JSON.stringify(data.codes?.length?data.codes:data.rows)
+   }
+   if(c.code)await expandCourse(c.code)
+   if(cancel)return
+   sent=true
+   await catalogRpc('Act',{id:c.id,name:c.name,teacher:c.teacher,time:c.time,page:c.n,save})
+  }
+  if(save){
+   let item=c
+   if(!p.demo){
+    for(let j=0;j<24;j++){
+     await wait(250)
+     const {messages}=await rpc('result')
+     if(!messages.length&&j>1)break
+     if(messages.length&&!messages.every(s=>/收藏成功|成功收藏/.test(s)))throw Error(messages.join(' '))
+    }
+    const {list}=await restoreFavorites()
+    item=list.find(x=>x.id===c.id)
+    if(!item||list.length!==p.list.length+1||p.list.some(x=>!list.some(y=>y.id===x.id&&y.time===x.time)))throw Error('收藏结果待核对')
+    p.snapshot=JSON.stringify(list)
+    item=normalizeCourse(item)
+    if(!item.slots.length)throw Error('收藏时间待核对')
+   }
+   p.list.push(item)
+   const g=p.groups.find(g=>g.ids.every(id=>overlap(item,course(id))||item.name===course(id).name))
+   if(g)g.ids.push(item.id)
+   else p.groups.push({ids:[item.id],mode:'next',on:true})
+   note((p.demo?'模拟':'')+'已收藏 '+item.name+'，已加入第 '+(groupOf(item)+1)+' 组')
+  }else{
+   const result=p.demo?'ok':await outcome()
+   if(result==='unknown')throw Error('提交结果未确认')
+   if(result==='ok')p.fixed.push(c)
+   if(!p.demo)await restoreFavorites()
+   note((p.demo?'模拟':'')+c.name+(result==='ok'?' 已选中，已更新冲突筛选':' 名额已满'))
+  }
+ }catch(e){
+  if(!p.demo&&!sent)try{await restoreFavorites()}catch{}
+  if(sent){p=null;note(e.message+'。请核对官网结果并重新同步。')}
+  else note(e.message)
+ }finally{busy=false;draw()}
+}

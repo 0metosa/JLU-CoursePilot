@@ -10,7 +10,7 @@ Copy-Item .cache/wv/lib/net462/*.dll dist
 Copy-Item .cache/wv/runtimes/win-x64/native/WebView2Loader.dll dist
 Copy-Item .cache/wv/LICENSE.txt dist
 if($args -contains '-deps'){return}
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /out:dist/CoursePilot.exe /r:dist/Microsoft.Web.WebView2.Core.dll /r:dist/Microsoft.Web.WebView2.WinForms.dll /r:System.Web.Extensions.dll /resource:index.html,index /resource:app.js,app /resource:engine.js,engine /resource:bridge.js,bridge Host.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /win32manifest:app.manifest /codepage:65001 /target:winexe /platform:x64 /out:dist/CoursePilot.exe /r:dist/Microsoft.Web.WebView2.Core.dll /r:dist/Microsoft.Web.WebView2.WinForms.dll /r:System.Web.Extensions.dll /resource:index.html,index /resource:app.js,app /resource:catalog.js,catalog /resource:catalog-ui.js,catalogUI /resource:engine.js,engine /resource:bridge.js,bridge Host.cs
 if($LASTEXITCODE){throw 'Build failed'}
-Copy-Item README.md dist
+Copy-Item README.md,CoursePilot.exe.config dist
 Compress-Archive dist/* CoursePilot-win-x64.zip -Force

@@ -33,6 +33,99 @@
  const messages=()=>all('.el-message,.el-notification,.el-message-box,.el-dialog,[role=alert]').map(e=>e.innerText.trim()).filter(Boolean)
  if(request.op==='result')return {messages:messages()}
  if(messages().length)fail('请先检查并关闭官网提示框')
+ if(request.op.startsWith('catalog')){
+  if(request.batch!==batch)fail('选课批次有变，请重新同步')
+  const labels=['推荐课程','全校课程查询','通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','收藏课程']
+  const tabs=all('.el-menu-item,[role=menuitem],.el-tabs__item,li').filter(e=>labels.includes(e.innerText.trim()))
+  const tab=tabs.find(e=>e.innerText.trim()===request.section)
+  if(!tab)fail('未找到该栏目，请检查当前批次开放的类别')
+  const active=e=>e.classList.contains('is-active')||e.getAttribute('aria-selected')==='true'||e.classList.contains('active')
+  if(request.op==='catalogOpen'){
+   if(!active(tab))tab.click()
+   return {switched:true}
+  }
+  if(tabs.some(active)&&!active(tab))fail('官网栏目已变化，请重新读取')
+  if(all('.el-loading-mask,.el-loading-spinner').length)return {loading:true}
+  if(request.op==='catalogSearch'){
+   const input=all('input').find(x=>x.placeholder.includes('关键词')&&!x.readOnly)
+   const button=all('button').find(x=>x.innerText.trim()==='搜索')
+   if(!input||!button){if(request.keyword)fail('该栏目不支持关键词搜索');return {searched:false}}
+   input.value=request.keyword
+   input.dispatchEvent(new Event('input',{bubbles:true}))
+   button.click()
+   return {searched:true}
+  }
+  const pager=all('.el-pagination')[0]
+  const current=Number(pager?.querySelector('.el-pager .active,.el-pager .is-active')?.innerText||1)
+  const next=pager?.querySelector('.btn-next')
+  const more=!!next&&!next.disabled&&!next.classList.contains('disabled')&&next.getAttribute('aria-disabled')!=='true'
+  if(request.op==='catalogPage'){
+   const dest=Number(request.page)
+   if(dest===current)return {current}
+   const btn=all('.el-pager li').find(e=>Number(e.innerText)===dest)||(dest===current+1&&more?next:null)
+   if(!btn)fail('无法切换到第 '+dest+' 页，请重新读取')
+   btn.click()
+   return {current}
+  }
+  const rows=[],actions=[]
+  const links=(r,text)=>all('a,button,[role=button]',r).filter(e=>(e.innerText.trim()===text||e.title===text)&&!e.disabled&&!e.classList.contains('is-disabled'))
+  const parents=all('tr').filter(r=>r.querySelector('.el-table__expand-icon'))
+  const codes=parents.map(r=>lines(r.cells[0])[0])
+  if(request.op==='catalogExpand'){
+   const r=parents[codes.indexOf(request.code)]
+   if(!r)fail('课程列表变化，请重新读取')
+   const toggle=r.querySelector('.el-table__expand-icon')
+   if(!toggle.classList.contains('el-table__expand-icon--expanded'))toggle.click()
+   return {expanded:true}
+  }
+  for(const r of parents){
+   if(!r.querySelector('.el-table__expand-icon--expanded'))continue
+   const detail=r.nextElementSibling
+   if(!detail||detail.cells.length!==1)continue
+   const blocks=detail.innerText.trim().split(/(?=^\s*\[[\w -]+\])/m).map(x=>x.trim()).filter(Boolean)
+   const controls=all('button',detail).filter(b=>['收藏','取消收藏'].includes(b.title))
+   const choose=all('button',detail).filter(b=>b.innerText.trim()==='选择')
+   for(const [j,block] of blocks.entries()){
+    const m=block.match(/^\[([\w -]+)\]\s*([^\n]*)\n([\s\S]*?)(?:课容量|已选人数|教学班详情|$)/)
+    if(!m)continue
+    const code=lines(r.cells[0])[0],id=code+'['+m[1].trim()+']'
+    const select=choose.length===blocks.length&&!choose[j].disabled?[choose[j]]:[]
+    const save=controls.length===blocks.length&&controls[j].title==='收藏'?[controls[j]]:[]
+    rows.push({code,id,name:lines(r.cells[1])[0],teacher:m[2].trim(),time:m[3].trim(),credit:r.cells[6].innerText,extra:'',canSave:!!save.length,canSelect:!!select.length})
+    actions.push({save,select})
+   }
+  }
+  for(const r of all('tr')){
+   const cells=[...r.cells].map(e=>e.innerText.trim())
+   if(!r.querySelector('td')||cells.length<4)continue
+   const headers=[...(r.closest('.el-table')||r.closest('table')).querySelectorAll('thead tr:first-child th')].map(e=>e.innerText.trim())
+   const field=re=>cells[headers.findIndex(h=>re.test(h))]
+   const code=cells.findIndex(s=>/^[\w.-]+\s*\[[\w. -]+\]/.test(s))
+   const serial=field(/^课序号$/),number=field(/^课程号$/)
+   if(code<0&&(!serial||!number))continue
+   const id=code<0?number+'['+serial+']':cells[code].match(/^[\w.-]+\s*\[[\w. -]+\]/)[0].replace(/\s/g,'')
+   const name=(field(/^课程名称$/)||cells[code+1]).replace(/\s*课程冲突\s*$/,'').trim()
+   const time=field(/时间地点|上课时间/)||cells.find(t=>t.includes('星期'))||''
+   const teacher=field(/教师|老师/)||cells[code+1]||''
+   const credit=field(/学分/)||cells[code+3]||''
+   const save=links(r,'收藏'),select=[...links(r,'选课'),...links(r,'选择')]
+   const extra=cells.filter((s,i)=>/校区|余量|容量|类别/.test(headers[i])).join(' · ')
+   rows.push({id,name,teacher,time,credit,extra,canSave:save.length===1,canSelect:select.length===1})
+   actions.push({save,select})
+  }
+  if(request.op==='catalogAct'){
+   const indexes=rows.map((c,i)=>c.id===request.id?i:-1).filter(i=>i>=0)
+   if(indexes.length!==1)fail('班号变化或重复，请重新查询')
+   const i=indexes[0],c=rows[i]
+   if(c.name!==request.name||c.time!==request.time||c.teacher!==request.teacher||current!==request.page)fail('班次信息发生变化，请重新查询')
+   const btn=request.save?actions[i].save:actions[i].select
+   if(btn.length!==1)fail('当前班次未开放操作')
+   btn[0].click()
+   return {sent:true}
+  }
+  return {rows,current,more,codes,empty:all('.el-table__empty-text').length>0}
+ }
+
  const list=[],buttons=[]
  for(const r of all('tr')){
   const cells=[...r.cells]

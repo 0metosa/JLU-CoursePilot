@@ -62,6 +62,12 @@
  if(request.op==='result')return {messages:messages(),prompt}
  if(dialogs.length)fail('官网有待处理的提示，请点击「查看官网提示」')
  if(messages().some(m=>!/^(取消收藏成功|收藏成功|成功收藏|选课成功)[！!。]?$/.test(m)))fail('官网提示：'+messages()[0].slice(0,100))
+ function pageControl(favorite){
+  const panel=favorite?all('tr').find(r=>r.innerText.includes('取消收藏'))?.closest('[role=tabpanel],.el-tab-pane'):null
+  const controls=all('.el-pagination',panel||document).filter(e=>!favorite||!e.closest('[role=tabpanel],.el-tab-pane')||e.closest('[role=tabpanel],.el-tab-pane')===panel)
+  if(controls.length>1)fail('无法确定当前分页，请核对官网栏目')
+  return controls[0]
+ }
  if(request.op.startsWith('catalog')){
   if(request.batch!==batch)fail('选课批次有变，请重新同步')
   const labels=['推荐课程','全校课程查询','通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','收藏课程']
@@ -84,14 +90,15 @@
    button.click()
    return {searched:true}
   }
-  const pager=all('.el-pagination')[0]
+  const pager=pageControl(request.section==='收藏课程')
   const current=Number(pager?.querySelector('.el-pager .active,.el-pager .is-active')?.innerText||1)
   const next=pager?.querySelector('.btn-next')
   const more=!!next&&!next.disabled&&!next.classList.contains('disabled')&&next.getAttribute('aria-disabled')!=='true'
   if(request.op==='catalogPage'){
    const dest=Number(request.page)
    if(dest===current)return {current}
-   const btn=all('.el-pager li').find(e=>Number(e.innerText)===dest)||(dest===current+1&&more?next:null)
+   if(!pager)fail('当前栏目没有分页')
+   const btn=all('.el-pager li',pager).find(e=>Number(e.innerText)===dest)||(dest===current+1&&more?next:null)
    if(!btn)fail('无法切换到第 '+dest+' 页，请重新读取')
    btn.click()
    return {current}
@@ -138,8 +145,10 @@
    const teacher=field(/教师|老师/)||cells[code+1]||''
    const credit=field(/学分/)||cells[code+3]||''
    const save=links(r,'收藏'),select=[...links(r,'选课'),...links(r,'选择')]
+   const capacity=field(/^课容量$/),taken=field(/^已选人数$/)
+   const remaining=/^\d+$/.test(capacity)&&/^\d+$/.test(taken)?Math.max(0,+capacity-+taken):null
    const extra=cells.filter((s,i)=>/校区|余量|容量|类别/.test(headers[i])).join(' · ')
-   rows.push({id,name,teacher,time,credit,extra,canSave:save.length===1,canSelect:select.length===1})
+   rows.push({id,name,teacher,time,credit,extra,remaining,canSave:save.length===1,canSelect:select.length===1})
    actions.push({save,select})
   }
   if(request.op==='catalogAct'){
@@ -185,6 +194,10 @@
   }
   return {sent:true}
  }
- return {list,batch}
+ const pager=pageControl(true)
+ const current=Number(pager?.querySelector('.el-pager .active,.el-pager .is-active')?.innerText||1)
+ const next=pager?.querySelector('.btn-next')
+ const more=!!next&&!next.matches(':disabled,.disabled,.is-disabled,[aria-disabled=true]')
+ return {list,batch,current,more}
  }catch(e){return {error:e.message}}
 })

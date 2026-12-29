@@ -9,7 +9,7 @@ const routes=[
  [7,'设置','M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2M11 4h4v4h-4zM6 10h4v4H6zM14 16h4v4h-4z']
 ]
 const icon=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
-function go(n){page=n;draw();window.scrollTo(0,0)}
+function go(n){$('favoritePopup').hidden=true;page=n;draw();window.scrollTo(0,0)}
 function chromeUI(){
  $('controls').append($('theme'))
  $('nav').innerHTML=routes.map(([i,t,d])=>'<button '+(page===i?'class="active" aria-current="page"':'')+' onclick="go('+i+')">'+icon(d)+t+'</button>').join('')
@@ -43,5 +43,5 @@ function dashboard(){
  }).join('')+'<div class="line" style="border-top:1px solid var(--line);padding:10px 0"><small>按各组首选估算学分</small><button class="push plain" onclick="go(0)">调整志愿顺序 →</button></div>')+'</div>'
 }
 function settings(){
- return '<div class="sheet"><div class="line"><h2>外观</h2><div class="push" id="themeSlot"></div></div><div class="line"><h2>学校账号</h2><button class="push" onclick="openSchool()">查看登录与批次</button><button onclick="rpc(\'showTable\').catch(e=>note(e.message))">查看官网课表</button></div><p class="sub" style="padding-bottom:20px">在登录面板勾选「允许提示保存账号和密码」，登录后按提示保存。关闭提示不会删除已保存的密码。学校会话有效时自动复用。切换账号请先在学校页面退出，再重新登录。</p></div>'
+ return '<div class="sheet"><div class="line"><h2>外观</h2><select aria-label="主题" onchange="setTheme(this.value,true)">'+options([['pine','松绿'],['dark','深色'],['blue','校园蓝'],['white','简白']],themeName)+'</select><div class="push" id="themeSlot"></div></div><div class="line"><h2>版本 1.0.0-rc.1</h2><button class="push" onclick="checkUpdate()">检查更新</button><button onclick="rpc(\'releases\').catch(e=>note(e.message))">打开发布页</button></div><div class="line"><h2>学校账号</h2><button class="push" onclick="openSchool()">查看登录与批次</button><button onclick="rpc(\'showTable\').catch(e=>note(e.message))">查看官网课表</button></div><p class="sub" style="padding-bottom:20px">在登录面板勾选「允许提示保存账号和密码」，登录后按提示保存。关闭提示不会删除已保存的密码。学校会话有效时自动复用。切换账号请先在学校页面退出，再重新登录。</p><div class="line"><h2>本机数据</h2><button class="push warn" onclick="forgetLocal()">清除登录与本机计划</button></div></div>'
 }

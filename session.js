@@ -25,7 +25,7 @@ async function syncSchool(expectedId,remove=false){
  const session=await rpc('session')
  if(!session.active){connected=false;throw Error('请登录学校账号并选择批次')}
  if(expectedId&&p.batch!==session.batch)throw Error('选课批次已变化')
- if(p&&p.batch!==session.batch)p=null
+ if(p&&p.batch!==session.batch)throw Error('选课批次已变化，请从账号入口重新选择批次')
  connected=true
  await rpc('refreshTable')
  await rpc('catalogOpen',{batch:session.batch,section:'收藏课程'})
@@ -79,7 +79,7 @@ function setupLogin(){
    $('sync').click()
   }
  })
- if(host&&!window.smokeTest)rpc('startup').then(d=>$('resumeBatch').hidden=!d.saved).catch(e=>$('entryError').textContent=e.message)
+ if(host&&!window.smokeTest)rpc('startup').then(d=>{$('resumeBatch').hidden=!d.saved;setTheme(d.theme)}).catch(e=>$('entryError').textContent=e.message)
 }
 
 let timeRequest=0

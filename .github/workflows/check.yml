@@ -1,0 +1,49 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tests and Windows build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run unit tests
+        run: node --test test.js
+
+      - name: Install pinned playwright-core
+        run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.52.0
+
+      - name: Run UI tests with existing Chrome
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .cache | Out-Null
+          node ui-test.js
+
+      - name: Build with build.ps1
+        shell: pwsh
+        run: pwsh ./build.ps1
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoursePilot-win-x64
+          path: |
+            dist/
+            CoursePilot-win-x64.zip
+          if-no-files-found: error

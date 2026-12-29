@@ -1,7 +1,7 @@
 const sections=['通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','全校课程查询','推荐课程']
 let cat
 function resetCat(){
- cat={rows:p?.demo?demoCatalog():[],mode:'all',type:0,key:'',keyword:'',day:'',filter:'free',pages:0}
+ cat={rows:p?.demo?demoCatalog():[],mode:'all',period:'',credit:'',campus:'',early:false,weekend:false,type:0,key:'',keyword:'',day:'',filter:'free',pages:0}
 }
 function catalogView(){
  return `<div class="line"><h2>找空闲时间的课</h2>
@@ -13,7 +13,18 @@ function catalogView(){
  <select aria-label="结果类型" onchange="cat.filter=this.value;catalogRows()">${options([['free','仅看空闲新课'],['all','全部班次'],['unknown','时间待核对']],cat.filter)}</select>
  <select aria-label="星期" onchange="cat.day=this.value;catalogRows()">${options([['','星期不限'],...[...days].map(d=>[d,'周'+d])],cat.day)}</select>
  <input aria-label="查找班次" placeholder="课程、班号、教师或地点" value="${esc(cat.key)}" oninput="cat.key=this.value;catalogRows()"></div>
+ <div class="line filters">
+ <select aria-label="节次" onchange="cat.period=this.value;catalogRows()">${options([['','节次不限'],...Array.from({length:20},(_,i)=>[i+1,'第 '+(i+1)+' 节'])],cat.period)}</select>
+ <input aria-label="学分" type="number" min="0" step="0.5" placeholder="学分" value="${esc(cat.credit)}" oninput="cat.credit=this.value;catalogRows()">
+ <input aria-label="校区" placeholder="校区或教学楼" value="${esc(cat.campus)}" oninput="cat.campus=this.value;catalogRows()">
+ <label><input type="checkbox" ${cat.early?'checked':''} onchange="cat.early=this.checked;catalogRows()">排除早八</label>
+ <label><input type="checkbox" ${cat.weekend?'checked':''} onchange="cat.weekend=this.checked;catalogRows()">排除周末</label>
+ <button onclick="clearFilters()">重置筛选</button></div>
  <p class="sub" id="summary"></p><div id="matches"></div>`
+}
+function clearFilters(){
+ const {type,keyword,rows,pages}=cat
+ resetCat();Object.assign(cat,{type,keyword,rows,pages});draw()
 }
 function catalogRows(){
  let count=0,unknown=0,clear=0,html=''
@@ -21,20 +32,22 @@ function catalogRows(){
   const state=inspectCourse(c,p,cat.mode)
   if(state.unknown)unknown++
   if(state.clear)clear++
-  if(cat.filter==='free'&&!state.clear||cat.filter==='unknown'&&!state.unknown||cat.day&&!c.slots.some(s=>s.d===cat.day)||![c.name,c.teacher,c.id,c.time,c.extra].join(' ').toLowerCase().includes(cat.key.trim().toLowerCase()))return
+  if(cat.filter==='free'&&!state.clear||cat.filter==='unknown'&&!state.unknown||(cat.day||cat.period)&&!c.slots.some(s=>(!cat.day||s.d===cat.day)&&(!cat.period||s.a<=+cat.period&&s.b>=+cat.period))||
+     cat.credit!==''&&parseFloat(c.credit)!==+cat.credit||cat.campus&&![c.extra,c.time].join(' ').includes(cat.campus.trim())||
+     (cat.early||cat.weekend)&&(state.unknown||c.slots.some(s=>cat.early&&s.a===1||cat.weekend&&'六日'.includes(s.d)))||![c.name,c.teacher,c.id,c.time,c.extra].join(' ').toLowerCase().includes(cat.key.trim().toLowerCase()))return
   count++
   const reason=state.enrolled?'已在课表':state.saved?'已收藏':state.unknown?'时间待核对':state.blocked.join('；')||'时间合适'
   html+=`<article style="border-bottom:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere">
   <div class="line"><h2>${esc(c.name)}</h2><small>${esc(c.id)} · ${esc(c.credit||'—')} 学分</small>
   <strong class="push ${state.clear?'':'warn'}">${esc(reason)}</strong></div>
-  <div class="sub">${esc(c.teacher)}　${esc(c.extra||'')}</div>
+  <div class="sub">${esc(c.teacher)}　${esc(c.extra||'')}${c.remaining!=null?' · 查询时余量 '+esc(c.remaining):''}</div>
   <p>${esc(c.time||'未安排时间')}</p><div class="line" style="margin-top:8px">
   ${c.canSave&&!state.saved&&!state.enrolled&&!state.unknown?'<button onclick="act('+i+',true)">收藏并加入志愿</button>':''}
   ${c.canSelect&&state.clear?'<button class="primary" onclick="act('+i+',false)">'+(p.demo?'模拟选课':'直接选课')+'</button>':''}
   ${!c.canSave&&!c.canSelect?'<small>此栏目未提供操作，请改查对应课程类别</small>':''}</div></article>`
  })
  $('summary').textContent='已读 '+cat.pages+' 页 · '+cat.rows.length+' 个班次 · 空闲新课 '+clear+' · 时间待核对 '+unknown+' · 当前显示 '+count
- $('matches').innerHTML=html||'<p class="note">'+(cat.rows.length?'没有匹配班次，可切换到全部班次查看原因。':'选择类别后点击「读取该类课程」。')+'</p>'
+ $('matches').innerHTML=html||'<p class="note">'+(cat.rows.length?'没有匹配班次，可切换到全部班次查看原因。':'选择类别后点击「查询并筛选」。')+'</p>'
 }
 const category=()=>sections[cat.type]
 function catalogRpc(op,args={}){
@@ -224,7 +237,7 @@ async function removeFavorite(index){
   if(p.demo)next={...p,list:p.list.filter(c=>c!==item)}
   else{
    note('正在取消收藏 '+item.name+'…')
-   const {sent}=await rpc('removeFavorite',{batch:p.batch,id:item.id,snapshot:p.snapshot})
+   const {sent}=await favoriteAction('removeFavorite',item.id)
    if(!sent)throw Error('收藏列表已变化')
    let confirmed=false
    for(let i=0;i<32;i++){

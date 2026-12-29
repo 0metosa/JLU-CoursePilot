@@ -42,6 +42,25 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  main.once('dialog',d=>d.accept())
  await main.click('#demo')
  await main.screenshot({path:'pine.png'})
+ await main.getByText('我的课表',{exact:true}).click()
+ await main.getByLabel('周四第3节找课').click()
+ assert.equal(await main.getByLabel('节次').inputValue(),'3')
+ assert.equal(await main.locator('article').count(),1)
+ await main.getByLabel('学分',{exact:true}).fill('4')
+ assert.equal(await main.locator('article').count(),0)
+ await main.getByText('志愿管理',{exact:true}).click()
+ const rows=main.locator('.group .row')
+ await rows.nth(1).dragTo(rows.first())
+ assert.equal(await main.evaluate(()=>p.groups[0].ids[0]),'TEST01[01]')
+ await rows.nth(1).dragTo(rows.first())
+ await main.getByText('保存当前分组').click()
+ await main.getByText('生成方案',{exact:true}).click()
+ await main.waitForSelector('.option')
+ await main.screenshot({path:'.cache/planner.png'})
+ main.once('dialog',d=>d.accept())
+ await main.getByText('采用方案 1').click()
+ await main.getByText('载入分组').click()
+ assert.equal(await main.evaluate(()=>p.groups[0].ids.length),2)
  await main.locator('nav button').nth(3).click()
  main.once('dialog',d=>d.accept())
  await main.locator('.remove').first().click()
@@ -53,6 +72,10 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.waitForSelector('text=演练已结束')
  assert.match(await main.innerText('#status'),/世界建筑、声音与设计/)
  await main.locator('nav button').last().click()
+ for(const theme of ['blue','white','pine']){
+  await main.getByLabel('主题',{exact:true}).selectOption(theme)
+  assert.equal(await main.evaluate(()=>themeName),theme)
+ }
  await main.click('#theme')
  await main.setViewportSize({width:850,height:640})
  for(const n of [1,2,3,0]){
@@ -60,6 +83,10 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
   assert.ok(await main.evaluate(()=>{window.scrollTo(0,300);return document.body.scrollWidth<=innerWidth&&document.querySelector('header').getBoundingClientRect().top===0&&document.querySelector('header #sync').offsetWidth>0}))
  }
  await main.screenshot({path:'dark.png'})
+ await main.getByText('志愿管理',{exact:true}).click()
+ assert.ok(await main.evaluate(()=>document.body.scrollWidth<=innerWidth))
+ await main.screenshot({path:'.cache/narrow.png'})
+ await main.locator('nav button').first().click()
  await main.evaluate(()=>{let d=new Date(Date.now()+4000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());document.querySelector('#at').value=d.toISOString().slice(0,19)})
  await main.click('#start')
  await main.waitForSelector('text=距离开始')
@@ -115,17 +142,18 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  }
  function success(){document.querySelector('#toast').innerHTML='<div class="el-message">选课成功</div>'}
  const tabs=document.querySelectorAll('.el-menu-item')
- tabs.forEach((e,i)=>e.onclick=()=>{tabs.forEach(x=>x.classList.remove('is-active'));e.classList.add('is-active');if(i)tbody.innerHTML=fav;else show(1)})
+ tabs.forEach((e,i)=>e.onclick=()=>{tabs.forEach(x=>x.classList.remove('is-active'));e.classList.add('is-active');document.querySelector('.el-pagination').hidden=!!i;if(i)tbody.innerHTML=fav;else show(1)})
  show(1)
  </script>`)
  const firstPage=await run({op:'catalogRead',batch,section:'通识教育核心课'})
  assert.equal(firstPage.rows[0].name,'绘画1')
+ assert.equal(firstPage.rows[0].remaining,100)
  assert.ok(firstPage.rows[0].canSave&&firstPage.more)
  await fixture.getByText('收藏课程').click()
  await main.locator('nav button').first().click()
  await main.click('#sync')
  await main.locator('nav').getByText('找课与选课',{exact:true}).click()
- await main.getByText('查询并筛选').click()
+ await main.getByText('查询并筛选',{exact:true}).click()
  await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
  assert.equal(await main.locator('article').count(),1)
  assert.match(await main.innerText('#matches'),/绘画2/)
@@ -134,7 +162,7 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.locator('nav button').first().click()
  await main.click('#sync')
  await main.locator('nav').getByText('找课与选课',{exact:true}).click()
- await main.getByText('查询并筛选').click()
+ await main.getByText('查询并筛选',{exact:true}).click()
  await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
  const before=dialogs
  await main.getByLabel('查找班次').fill('绘画')
@@ -172,6 +200,8 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  assert.equal(await main.locator('.plan').count(),2)
  assert.ok(await main.isDisabled('#start'))
  await fixture.setContent('<li class="el-menu-item is-active">收藏课程</li><table><tr><td>X[01]<br>课程甲</td><td>教师</td><td>1-8周 星期一 1-2节</td><td>2</td><td><button onclick="this.closest(\'tr\').remove();document.querySelector(\'div\').hidden=false">取消收藏</button></td></tr></table><div hidden class="el-table__empty-text">暂无数据</div>')
+ await fixture.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div role="tabpanel"><div class="el-pagination"><ul class="el-pager"><li class="active">2</li></ul><button class="btn-next">下一页</button></div></div>'))
+ assert.equal((await run({op:'list'})).more,false)
  const removal={op:'removeFavorite',batch,id:'X[01]',snapshot:JSON.stringify((await run({op:'list'})).list)}
  assert.ok((await run({...removal,id:'wrong'})).error)
  assert.ok((await run(removal)).sent)
@@ -184,13 +214,23 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  const globalRows=await run({op:'catalogRead',batch,section:'全校课程查询'})
  assert.equal(globalRows.rows[0].id,'ABC[03]')
  assert.equal(globalRows.rows[0].canSelect,false)
+ await fixture.setContent(`<li class="el-menu-item is-active">收藏课程</li><table><tr><td id="code">X[01]<br>甲</td><td>教师</td><td>1-8周 星期一 1-2节</td><td>2</td><td><button onclick="window.removed=document.querySelector('#code').innerText">取消收藏</button></td></tr></table>
+ <div class="el-pagination"><ul class="el-pager"><li class="active" onclick="turn(1)">1</li><li onclick="turn(2)">2</li></ul><button class="btn-next">下一页</button></div>
+ <script>function turn(n){document.querySelectorAll('ul li').forEach((el,i)=>el.classList.toggle('active',n===i+1));document.querySelector('.btn-next').disabled=n===2;setTimeout(()=>document.querySelector('#code').innerHTML=n===1?'X[01]<br>甲':'Y[01]<br>乙',350)}</script>`)
+ assert.deepEqual(await main.evaluate(async()=>{cancel=false;p=await read();return p.list.map(c=>c.id)}),['X[01]','Y[01]'])
+ await main.evaluate(()=>favoriteAction('removeFavorite','X[01]'))
+ assert.match(await fixture.evaluate(()=>window.removed),/^X/)
  const auth=await b.newPage()
  await auth.addInitScript(()=>{
   window.calls=[]
   window.chrome.webview=new EventTarget()
-  window.chrome.webview.postMessage=({op,key})=>{
+  window.chrome.webview.postMessage=({op,key,plan})=>{
    window.calls.push(op)
-   const data=window.serviceBusy&&op==='catalogOpen'?{error:'官网提示：选课服务正忙，请稍后再试！'}:{startup:{saved:true},opening:{batch:'example',opening:Date.parse('2035-03-01T09:30:00+08:00')},session:{active:!window.expired,batch:'example'},table:{fixed:[{name:'实验',time:'1-3周 星期四 1-2节'}],term:'模拟学期'},list:{batch:'example',list:[{id:'EX[01]',name:'选修',credit:'2',time:'1-3周 星期一 1-2节'}]}}[op]||{}
+   if(op==='save')localStorage.setItem('plan',JSON.stringify(plan))
+   if(op==='select'){window.chosen=true;window.resultPending=true}
+   const data=window.serviceBusy&&op==='catalogOpen'?{error:'官网提示：选课服务正忙，请稍后再试！'}:{load:{plan:JSON.parse(localStorage.getItem('plan'))},result:{messages:window.resultPending?['选课成功']:[]},startup:{saved:true},opening:{batch:'example',opening:Date.parse('2035-03-01T09:30:00+08:00')},session:{active:!window.expired,batch:'example'},table:{fixed:[{name:'实验',time:'1-3周 星期四 1-2节'}],term:'模拟学期'},list:{batch:'example',list:[{id:'EX[01]',name:'选修',credit:'2',time:'1-3周 星期一 1-2节'}]}}[op]||{}
+   if(op==='result')window.resultPending=false
+   if(op==='table'&&window.chosen)data.fixed.push({name:'选修',time:'1-3周 星期一 1-2节'})
    setTimeout(()=>window.chrome.webview.dispatchEvent(new MessageEvent('message',{data:{key,data}})),0)
   }
  })
@@ -204,6 +244,9 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await signal('ready')
  await auth.waitForSelector('.plan',{timeout:4000})
  assert.deepEqual(await auth.evaluate(()=>window.calls),['startup','login','session','refreshTable','catalogOpen','table','list','load'])
+ await auth.locator('.plan input').uncheck()
+ await auth.waitForFunction(()=>window.calls.includes('save'))
+ await auth.locator('.plan input').check()
  await auth.check('#schedule')
  await auth.waitForFunction(()=>!!document.querySelector('#at').value)
  assert.equal(await auth.evaluate(()=>new Date(document.querySelector('#at').value).getTime()),Date.parse('2035-03-01T09:30:00+08:00'))
@@ -213,11 +256,20 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await auth.waitForFunction(()=>!document.querySelector('#sync').disabled)
  assert.equal(await auth.innerText('#title'),'收藏课程')
  assert.match(await auth.inputValue('#at'),/^2035-03-02T10:00/)
+ await auth.locator('nav button').nth(4).click()
+ await auth.getByLabel('组名').first().fill('模拟分组')
  await auth.reload()
  await auth.click('#resumeBatch')
  await signal('ready')
  await auth.waitForSelector('.plan',{timeout:4000})
  assert.ok(!(await auth.evaluate(()=>window.calls)).includes('login'))
+ assert.match(await auth.innerText('.plan'),/模拟分组/)
+ auth.once('dialog',d=>d.accept())
+ await auth.click('#start')
+ await auth.waitForSelector('text=本轮已结束',{timeout:6000})
+ assert.equal(await auth.evaluate(()=>window.calls.filter(x=>x==='select').length),1)
+ assert.equal(await auth.evaluate(()=>p.fixed.length),2)
+ assert.equal(await auth.evaluate(()=>p.stale),undefined)
  await auth.evaluate(()=>window.expired=true)
  await signal('returned')
  await auth.waitForSelector('#signIn',{timeout:2000})

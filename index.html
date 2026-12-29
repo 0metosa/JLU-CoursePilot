@@ -80,6 +80,20 @@ header{position:sticky;top:0;z-index:5;flex-wrap:nowrap;white-space:nowrap}
 #entry p{margin:8px 0 20px;color:var(--muted)}
 #entry button{width:100%;min-height:44px;margin-top:10px}
 #entryError:empty{display:none}
+body.blue{--accent:#1754a2;--soft:#e3efff;--bg:#f4f7fc;--ink:#172e50;--line:#cedceb;--muted:#466080}
+body.white{--accent:#353e48;--soft:#eceff1;--bg:#fff;--ink:#191f26;--line:#d9dfe4;--muted:#596570}
+.filters,.planning{margin-bottom:16px}
+.filters input[type=number],#target{width:85px}
+.filters input[aria-label=校区]{width:140px}
+.planning{padding:18px 20px}
+.planning .line{margin-top:12px}
+.option{border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+.week td{padding:3px;text-align:center;overflow-wrap:anywhere}
+.week button{width:100%;color:var(--muted);border:0;background:transparent}
+.week button:hover,.week .pick{background:var(--soft);color:var(--accent)}
+.week .reserve{border:1px dashed var(--muted);color:var(--muted)}
+.week .warn{font-weight:bold}
+.week th:first-child{width:50px}
 </style>
 <div id="entry"><div class="sheet">
 <div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg>CoursePilot</div>

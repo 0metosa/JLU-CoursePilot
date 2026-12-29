@@ -7,6 +7,8 @@ using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+[assembly:AssemblyFileVersion("1.0.0.0")]
+[assembly:AssemblyInformationalVersion("1.0.0-rc.1")]
 class Pilot:Form{
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetThreadDpiAwarenessContext();
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
@@ -114,8 +116,42 @@ class Pilot:Form{
      var req=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(e.WebMessageAsJson);
      try{
       var op=(string)req["op"];
+      if(op=="forget"){
+       signing=false;timer.Stop();
+       site.Source=new Uri("about:blank");table.Source=new Uri("about:blank");
+       await site.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllProfile);
+       remember.Checked=false;
+       foreach(var file in new[]{"plan.json","batch.txt","theme.txt","remember.enabled"})File.Delete(Path.Combine(root,file));
+       ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {ok=true}}));
+       return;
+      }
+      var themePath=Path.Combine(root,"theme.txt");
+      if(op=="theme"){
+       var theme=(string)req["theme"];
+       if(Array.IndexOf(new[]{"pine","dark","blue","white"},theme)<0)throw new Exception("主题无效");
+       File.WriteAllText(themePath,theme);
+       ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {ok=true}}));
+       return;
+      }
+      if(op=="updates"||op=="releases"||op=="notify"){
+       string tag="";
+       if(op=="updates"){
+        using(var client=new System.Net.WebClient()){
+         client.Headers["User-Agent"]="JLU-CoursePilot";
+         var raw=await client.DownloadStringTaskAsync(new Uri("https://api.github.com/repos/0metosa/JLU-CoursePilot/releases?per_page=1"));
+         tag=json.Deserialize<System.Collections.Generic.Dictionary<string,object>[]>(raw)[0]["tag_name"].ToString();
+        }
+       }else if(op=="releases")System.Diagnostics.Process.Start("https://github.com/0metosa/JLU-CoursePilot/releases");
+       else if(WindowState==FormWindowState.Minimized||!ContainsFocus){
+        var tray=new NotifyIcon{Icon=Icon,Visible=true,Text="CoursePilot"};
+        tray.ShowBalloonTip(5000,"CoursePilot","本轮已停止或结束，请核对运行日志和课表。",ToolTipIcon.Info);
+        var hide=new Timer{Interval=8000};hide.Tick+=delegate{tray.Dispose();hide.Dispose();};hide.Start();
+       }
+       ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {tag=tag}}));
+       return;
+      }
       if(op=="startup"){
-       ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {saved=savedBatch()!=""}}));
+       ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {saved=savedBatch()!="",theme=File.Exists(themePath)?File.ReadAllText(themePath):"pine"}}));
        return;
       }
       if(op=="login"||op=="resume"||op=="showTable"||op=="refreshTable"||op=="account"){
@@ -141,7 +177,11 @@ class Pilot:Form{
       }
       if((string)req["op"]=="save"||(string)req["op"]=="load"){
        var path=Path.Combine(root,"plan.json");
-       if((string)req["op"]=="save")File.WriteAllText(path,json.Serialize(req["plan"]));
+       if(op=="save"){
+        string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        File.WriteAllText(tmp,json.Serialize(req["plan"]));
+        if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
+       }
        ui.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {key=req["key"],data=new {plan=File.Exists(path)?json.DeserializeObject(File.ReadAllText(path)):null}}));
        return;
       }

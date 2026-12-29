@@ -107,17 +107,20 @@ async function read(){
  const snapshot=JSON.stringify(list),stamp=JSON.stringify(fixed)
  return {...prepare(list,fixed,term),snapshot,stamp,batch}
 }
+function restoreGroups(next,saved,skipId){
+ if(saved?.batch!==next.batch)return
+ const ids=new Set(next.list.map(c=>c.id))
+ ids.delete(skipId)
+ const groups=saved.groups.map(g=>({...g,ids:g.ids.filter(id=>ids.delete(id))})).filter(g=>g.ids.length)
+ next.groups=groups.concat(suggest(next.list.filter(c=>ids.has(c.id))))
+}
 $('sync').onclick=async()=>{
  const old=p
  busy=true;cancel=false;draw();note('正在读取官网页面…')
  try{
   const next=await syncSchool()
   const saved=old?.batch===next.batch?old:(await rpc('load')).plan
-  if(saved?.batch===next.batch){
-   const ids=new Set(next.list.map(c=>c.id))
-   const groups=saved.groups.map(g=>({...g,ids:g.ids.filter(id=>ids.delete(id))})).filter(g=>g.ids.length)
-   next.groups=groups.concat(suggest(next.list.filter(c=>ids.has(c.id))))
-  }
+  restoreGroups(next,saved)
   p=next
   connected=true
   resetCat()

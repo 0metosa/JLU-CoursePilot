@@ -56,6 +56,9 @@ input[type=checkbox]{min-height:auto;width:16px;height:16px;margin:0;vertical-al
 .plan .plain{font-size:22px}
 nav button.active:hover{background:var(--soft)}
 #running:not([hidden]){margin-bottom:10px}
+#favoritePopup{position:fixed;z-index:10;right:24px;bottom:24px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 32px #071e2530;padding:15px 18px;max-width:380px;overflow-wrap:anywhere}
+#favoritePopup strong{display:block;font-size:16px;margin-bottom:3px;min-width:280px}
+#favoritePopup button{border:0;float:right;margin:-6px -10px 0 14px;color:var(--muted);font-size:18px;padding:2px 10px}
 </style>
 <aside><div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg><div>CoursePilot<small>吉大选课助手</small></div></div>
 <nav id="nav"></nav><button id="demo">载入演练</button></aside>
@@ -67,4 +70,5 @@ nav button.active:hover{background:var(--soft)}
 <div hidden id="log" role="log"></div>
 <div hidden id="controls"><button id="theme">切换深色</button><button id="sync">同步课程</button></div>
 </div></main>
+<div id="favoritePopup" hidden><button aria-label="关闭收藏提示" onclick="this.parentElement.hidden=true">×</button><div role="status" aria-atomic="true"><strong id="favoriteTitle"></strong><span id="favoriteDetail"></span></div></div>
 <script>/*ENGINE*/</script><script>/*SMOKE*/ /*APP*/</script></html>

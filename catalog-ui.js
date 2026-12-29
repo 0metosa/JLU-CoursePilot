@@ -78,13 +78,13 @@ async function expandCourse(code){
  }
  throw Error('教学班未能加载 '+code)
 }
-async function restoreFavorites(expectedId){
+async function restoreFavorites(){
  await catalogRpc('Open',{section:'收藏课程'})
  await wait(500)
  for(let j=0;j<15;j++){
   try{
    const d=await rpc('list')
-   if(d.batch===p.batch&&(!expectedId||d.list.some(x=>x.id===expectedId)))return d
+   if(d.batch===p.batch)return d
   }catch{}
   await wait(300)
  }
@@ -123,6 +123,14 @@ async function scan(){
   busy=false;draw()
  }
 }
+let popupTimer
+function favoritePopup(title,detail){
+ clearTimeout(popupTimer)
+ $('favoriteTitle').textContent=title
+ $('favoriteDetail').textContent=detail
+ $('favoritePopup').hidden=false
+ popupTimer=setTimeout(()=>$('favoritePopup').hidden=true,4500)
+}
 async function act(i,save){
  if(busy)return
  if(p.stale)return recovery('请先回控制台同步课程，再继续操作。')
@@ -130,7 +138,8 @@ async function act(i,save){
  if(!save&&!state.clear||state.saved||state.enrolled||state.unknown)return
  if(!p.demo&&!save&&!confirm('立即提交这一班次的真实选课\n'+c.name+' '+c.id+' '+c.teacher+'\n'+c.time))return
  busy=true;cancel=false;draw()
- let sent=false
+ $('favoritePopup').hidden=true
+ let sent=false,success=false
  try{
   if(!p.demo){
    note('正在核对课表、收藏和班次…')
@@ -153,7 +162,7 @@ async function act(i,save){
    let item=c
    if(!p.demo){
     note('正在收藏 '+c.name+'…')
-    let confirmed=false,success=false
+    let confirmed=false
     const deadline=Date.now()+9000
     while(Date.now()<deadline){
      await wait(200)
@@ -172,20 +181,21 @@ async function act(i,save){
      success=true
      if(confirmed)break
     }
-    note('正在核对收藏列表…')
-    const {list}=await restoreFavorites(c.id)
-    item=list.find(x=>x.id===c.id)
-    if(!item||list.length!==p.list.length+1||p.list.some(x=>!list.some(y=>y.id===x.id&&y.time===x.time)))throw Error('收藏结果待核对')
-    const snapshot=JSON.stringify(list)
-    item=normalizeCourse(item)
+    note('正在同步课表和收藏课程…')
+    if(success)favoritePopup('收藏成功',c.name+' · 正在同步课表和收藏…')
+    const next=await syncSchool(c.id)
+    item=next.list.find(x=>x.id===c.id)
+    success=true
     if(!item.slots.length)throw Error('收藏时间待核对')
-    p.snapshot=snapshot
-   }
-   p.list.push(item)
+    restoreGroups(next,p,c.id)
+    p=next
+   }else p.list.push(item)
    const g=p.groups.find(g=>g.ids.every(id=>overlap(item,course(id))||item.name===course(id).name))
    if(g)g.ids.push(item.id)
    else p.groups.push({ids:[item.id],mode:'next',on:true})
-   note((p.demo?'模拟':'')+'已收藏 '+item.name+'，已加入第 '+(groupOf(item)+1)+' 组')
+   const detail=item.name+' · 已加入第 '+(groupOf(item)+1)+' 组'
+   note((p.demo?'模拟':'')+'已收藏 '+detail)
+   favoritePopup(p.demo?'模拟收藏成功':'收藏成功，课表和收藏已同步',detail)
   }else{
    const result=p.demo?'ok':await outcome()
    if(result==='unknown')throw Error('提交结果未确认')
@@ -195,7 +205,10 @@ async function act(i,save){
   }
  }catch(e){
   if(!p.demo&&!sent)try{await restoreFavorites()}catch{}
-  if(sent){recovery(e.message+'。请先重新同步课程，核对结果。')}
+  if(success){
+   favoritePopup('收藏成功，同步未完成',c.name+' · 请在控制台重新同步')
+   recovery('已收藏 '+c.name+'，无需重复收藏。'+e.message+'，请重新同步课程。')
+  }else if(sent){recovery(e.message+'。请先重新同步课程，核对结果。')}
   else note(e.message)
  }finally{busy=false;draw()}
 }

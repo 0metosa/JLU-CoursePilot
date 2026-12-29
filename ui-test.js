@@ -55,7 +55,14 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.click('#stop')
  await main.waitForSelector('text=已停止后续操作')
  const clicks=[]
+ let refreshes=0
  await main.exposeFunction('simulate',async(op,args)=>{
+  if(op==='session')return {active:true,batch}
+  if(op==='refreshTable'){
+   refreshes++
+   fixed.push({name:'同步新增课程',time:'1-8周 星期五 3-4节'})
+   return {ok:true}
+  }
   if(op==='table')return {fixed,term:'test'}
   if(op==='load')return {plan:null}
   if(op==='select')clicks.push(args.id)
@@ -118,6 +125,8 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  await main.getByText('查询并筛选').click()
  await main.waitForSelector('text=已读取 通识教育核心课',{timeout:10000})
  const before=dialogs
+ await main.getByLabel('查找班次').fill('绘画')
+ await main.evaluate(()=>p.groups[0].mode='ask')
  await fixture.evaluate(()=>{
   const original=star
   star=()=>setTimeout(original,1800)
@@ -127,6 +136,14 @@ const {chromium}=require('playwright-core'),read=f=>require('fs').readFileSync(f
  })
  await main.getByText('收藏并加入志愿').click()
  await main.waitForSelector('text=已收藏 绘画2',{timeout:12000})
+ assert.equal(refreshes,1)
+ assert.match(await main.innerText('#favoritePopup'),/收藏成功，课表和收藏已同步/)
+ assert.match(await main.innerText('#favoritePopup'),/绘画2 · 已加入第 2 组/)
+ assert.equal(await main.getByLabel('查找班次').inputValue(),'绘画')
+ assert.deepEqual(await main.evaluate(()=>[p.fixed.at(-1).name,p.groups[0].mode,p.list.length]),['同步新增课程','ask',2])
+ await main.locator('#favoritePopup').screenshot({path:'favorite.png'})
+ await main.getByLabel('关闭收藏提示').click()
+ assert.ok(await main.isHidden('#favoritePopup'))
  assert.equal(dialogs,before)
  await main.locator('nav').getByText('志愿管理',{exact:true}).click()
  assert.equal(await main.locator('.group').count(),2)

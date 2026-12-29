@@ -3,10 +3,11 @@ async function openSchool(){
  if(busy)return
  try{await rpc(connected?'account':'login')}catch(e){note(e.message)}
 }
-async function syncSchool(){
- if(!host)return read()
+async function syncSchool(expectedId){
+ if(!host&&!expectedId)return read()
  const session=await rpc('session')
  if(!session.active){connected=false;throw Error('请登录学校账号并选择批次')}
+ if(expectedId&&p.batch!==session.batch)throw Error('选课批次已变化')
  if(p&&p.batch!==session.batch)p=null
  connected=true
  await rpc('refreshTable')
@@ -15,7 +16,12 @@ async function syncSchool(){
  let last
  for(let i=0;i<18;i++){
   if(cancel)throw Error('同步已停止')
-  try{return await read()}catch(e){last=e;await wait(400)}
+  try{
+   const next=await read()
+   if(expectedId&&(next.batch!==p.batch||next.term!==p.term))throw Error('学期或批次已变化')
+   if(expectedId&&!next.list.some(c=>c.id===expectedId))throw Error('收藏列表尚未更新')
+   return next
+  }catch(e){last=e;await wait(400)}
  }
  throw last
 }

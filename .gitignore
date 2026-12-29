@@ -1,0 +1,8 @@
+dist/
+.cache/
+node_modules/
+*.ok
+progress.ps1
+*.zip
+*.png
+*.log

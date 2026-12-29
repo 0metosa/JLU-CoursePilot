@@ -212,3 +212,41 @@ async function act(i,save){
   else note(e.message)
  }finally{busy=false;draw()}
 }
+
+async function removeFavorite(index){
+ if(busy||!p)return
+ if(p.stale)return note('请先同步课程')
+ const item=p.list[index]
+ if(!item||!confirm('取消收藏 '+item.name+' '+item.id+' · '+item.teacher+'？\n同时从志愿组移除，不会退选已选课程。'))return
+ busy=true;cancel=false;draw()
+ try{
+  let next
+  if(p.demo)next={...p,list:p.list.filter(c=>c!==item)}
+  else{
+   note('正在取消收藏 '+item.name+'…')
+   const {sent}=await rpc('removeFavorite',{batch:p.batch,id:item.id,snapshot:p.snapshot})
+   if(!sent)throw Error('收藏列表已变化')
+   let confirmed=false
+   for(let i=0;i<32;i++){
+    await wait(200)
+    if(cancel)throw Error('已停止')
+    const {prompt,messages}=await rpc('result')
+    if(prompt){
+     if(!confirmed)confirmed=(await rpc('confirmRemove',{batch:p.batch})).confirmed
+    }else if(messages.length){
+     if(!messages.every(m=>/^取消收藏成功[！!。]?$/.test(m)))throw Error(messages.join(' '))
+     break
+    }else if(i>=4){
+     const check=await rpc('list')
+     if(check.batch===p.batch&&!check.list.some(c=>c.id===item.id))break
+    }
+   }
+   next=await syncSchool(item.id,true)
+  }
+  restoreGroups(next,p)
+  p=next
+  note('已取消收藏 '+item.name+' · 剩余 '+p.list.length+' 个班次')
+  favoritePopup('已取消收藏',item.name+' · '+item.id)
+ }catch(e){recovery(e.message+'，请同步核对收藏列表。')}
+ finally{busy=false;draw()}
+}

@@ -31,25 +31,37 @@
  const batch=new URL(location.href).searchParams.get('batchId')
  if(request.op==='session')return {batch,active:!!batch&&location.pathname==='/xsxk/elective/grablessons'&&document.body.innerText.includes('收藏课程')&&document.body.innerText.includes('退出')}
  if(location.pathname!=='/xsxk/elective/grablessons'||!batch)fail('请进入选课批次并打开「收藏课程」')
+ if(request.op==='opening'){
+  if(request.batch!==batch)fail('批次已变更，请重新同步')
+  const starts=new Set()
+  const text=document.body.innerText.replace(/[ \t]+/g,' ')
+  const pattern=/(?:选课(?:开放|起止|开始)?时间|选课时段|选课开始|批次开始时间|开放选课时间|(?:^|\n)\s*开始时间)\s*[:：]?\s*(20\d\d)[年./-](\d{1,2})[月./-](\d{1,2})日?[T\s]+(\d{1,2})[:：](\d\d)(?:[:：](\d\d))?(?![\d:：])/g
+  for(const [,year,month,day,h,m,s='00'] of text.matchAll(pattern)){
+   const values=[year,month,day,h,m,s].map(Number)
+   const utc=new Date(Date.UTC(+year,month-1,+day,+h,+m,+s))
+   if([utc.getUTCFullYear(),utc.getUTCMonth()+1,utc.getUTCDate(),utc.getUTCHours(),utc.getUTCMinutes(),utc.getUTCSeconds()].every((n,i)=>n===values[i]))starts.add(utc.getTime()-8*3600000)
+  }
+  return {batch,opening:starts.size===1?[...starts][0]:null}
+ }
  const messages=()=>all('.el-message,.el-notification,.el-message-box,.el-dialog,[role=alert]').map(e=>e.innerText.trim()).filter(Boolean)
  const dialogSelector='.el-message-box,.el-dialog,[role=dialog],[role=alertdialog]'
  const dialogs=all(dialogSelector).filter(e=>!all(dialogSelector,e).length)
  const prompt=dialogs[0]?.innerText.trim()
- if(request.op==='confirmFavorite'){
+ if(request.op==='confirmFavorite'||request.op==='confirmRemove'){
   const box=dialogs[0]
   if(!box)return {confirmed:false}
   const content=box.querySelector('.el-message-box__content,.el-dialog__body')||box.querySelector('.el-message-box__message')
   const compact=s=>s.replace(/\s/g,'')
   const question=compact((content||box).innerText)
   const buttons=all('button',box).filter(b=>/^(确定|确认)$/.test(compact(b.innerText))&&!b.matches(':disabled,[aria-disabled=true],.is-disabled'))
-  const expected=content?/^确认收藏该课程吗[？?]?$/:/^(?:提醒|提示)?确认收藏该课程吗[？?]?(?:取消)?(?:确定|确认)$/
+  const expected=request.op==='confirmRemove'?/^(?:提醒|提示)?(?:确认|确定)(?:要)?取消收藏(?:(?:该|此)?课程)?吗[？?]?(?:取消)?(?:确定|确认)?$/:content?/^确认收藏该课程吗[？?]?$/:/^(?:提醒|提示)?确认收藏该课程吗[？?]?(?:取消)?(?:确定|确认)$/
   if(batch!==request.batch||dialogs.length!==1||!expected.test(question)||buttons.length!==1||all('input,textarea,select,iframe,[contenteditable=true]',box).length)fail('未能识别收藏提示：'+prompt.slice(0,100))
   buttons[0].click()
   return {confirmed:true}
  }
  if(request.op==='result')return {messages:messages(),prompt}
  if(dialogs.length)fail('官网有待处理的提示，请点击「查看官网提示」')
- if(messages().some(m=>!/^(收藏成功|成功收藏|选课成功)[！!。]?$/.test(m)))fail('官网提示：'+messages()[0].slice(0,100))
+ if(messages().some(m=>!/^(取消收藏成功|收藏成功|成功收藏|选课成功)[！!。]?$/.test(m)))fail('官网提示：'+messages()[0].slice(0,100))
  if(request.op.startsWith('catalog')){
   if(request.batch!==batch)fail('选课批次有变，请重新同步')
   const labels=['推荐课程','全校课程查询','通识教育核心课','通识教育非核心课','美育类课程','思政选择性必修课','收藏课程']
@@ -143,23 +155,34 @@
   return {rows,current,more,codes,empty:all('.el-table__empty-text').length>0}
  }
 
- const list=[],buttons=[]
+ const list=[],buttons=[],removals=[]
+ if(all('.el-loading-mask,.el-loading-spinner').length)fail('收藏正在加载')
+ const tabs=all('.el-menu-item,.el-tabs__item,[role=menuitem],[role=tab]').filter(e=>e.classList.contains('is-active')||e.getAttribute('aria-selected')==='true')
+ const favorites=tabs.some(e=>e.innerText.trim()==='收藏课程')
+ if(tabs.length&&!favorites)fail('请同步收藏课程')
  for(const r of all('tr')){
   const cells=[...r.cells]
   if(!cells.length||!r.innerText.includes('取消收藏'))continue
   const first=lines(cells[0]),id=first[0].replace(/\s/g,'')
   if(!/^[\w.-]+\[[\w.-]+\]$/.test(id)||!first[1])fail('请核对收藏课程号及班号')
   const button=all('a,button',r).filter(b=>b.innerText.trim()==='选课')
-  if(button.length!==1)fail('未找到唯一选课按钮，请核对 '+id)
-  buttons.push(button[0])
+  removals.push(all('a,button,[role=button]',r).filter(b=>b.innerText.trim()==='取消收藏'&&!b.matches(':disabled,.is-disabled,[aria-disabled=true]')))
+  buttons.push(button.length===1?button[0]:null)
   list.push({id,name:first[1],teacher:cells[1].innerText,time:cells[2].innerText,credit:cells[3].innerText})
  }
+ if(!list.length&&favorites&&all('.el-table__empty-text,.el-empty').some(e=>/暂无|没有|无数据/.test(e.innerText)))return {list,batch}
  if(!list.length||new Set(list.map(c=>c.id)).size!==list.length)fail('请打开有课程的「收藏课程」列表，确保班号唯一')
- if(request.op==='select'){
+ if(request.op==='select'||request.op==='removeFavorite'){
   if(batch!==request.batch||JSON.stringify(list)!==request.snapshot)fail('批次或收藏列表变化，请重新同步')
   const i=list.findIndex(c=>c.id===request.id)
   if(i<0)fail('未找到班次')
-  buttons[i].click()
+  if(request.op==='removeFavorite'){
+   if(removals[i].length!==1)fail('未找到唯一取消收藏按钮')
+   removals[i][0].click()
+  }else{
+   if(!buttons[i])fail('未找到唯一选课按钮')
+   buttons[i].click()
+  }
   return {sent:true}
  }
  return {list,batch}

@@ -47,7 +47,7 @@ function row(c){
  <details><summary class="sub">周次与地点</summary>${esc(c.time)}</details>
  ${hits.map(h=>'<div class="warn">与 '+esc(h.name)+' 重合 · '+overlap(c,h)+'</div>').join('')}
  ${p.demo?'<label><input type="checkbox" '+(c.full?'checked':'')+' onchange="p.list['+i+'].full=this.checked"> 模拟满员</label>':''}</div>
- <div class="line"><button aria-label="上移" onclick="shift(${i},-1)" ${!j?'disabled':''}>↑</button><button aria-label="下移" onclick="shift(${i},1)" ${j===ids.length-1?'disabled':''}>↓</button>
+ <div class="line">${page===1?'<button class="remove" onclick="removeFavorite('+i+')">取消收藏</button>':''}<button aria-label="上移" onclick="shift(${i},-1)" ${!j?'disabled':''}>↑</button><button aria-label="下移" onclick="shift(${i},1)" ${j===ids.length-1?'disabled':''}>↓</button>
  <select aria-label="移动到志愿组" onchange="move(${i},+this.value)">${options([...p.groups.map((_,n)=>[n,'第 '+(n+1)+' 组']),[p.groups.length,'新建组']],g)}</select></div></div>`
 }
 function conflicts(){
@@ -69,12 +69,12 @@ function timetable(){
  return html+'</table>'
 }
 function filterList(){
- $('results').innerHTML=p.list.filter(c=>(!free||!fixedHits(c).length)&&[c.name,c.teacher,c.id,c.time].join(' ').includes(query)).map(row).join('')||'没有匹配的班次'
+ $('results').innerHTML=p.list.filter(c=>(!free||!fixedHits(c).length)&&[c.name,c.teacher,c.id,c.time].join(' ').includes(query)).map(row).join('')||(p.list.length?'<div class="note">没有匹配的班次</div>':'<div class="welcome">暂无收藏　<button onclick="go(4)">去找课</button></div>')
 }
 function draw(){
  chromeUI()
  $('start').disabled=busy||p?.stale||!p?.groups.some(g=>g.on)
- $('start').textContent=(p?.demo?'模拟':'')+($('at').value?'定时开始':'一键开始选课')
+ $('start').textContent=(p?.demo?'模拟':'')+($('schedule').checked||$('at').value?'定时开始':'一键开始选课')
  for(const id of ['sync','demo','at'])$(id).disabled=busy
  $('stop').hidden=!busy
  $('view').inert=busy
@@ -87,7 +87,7 @@ function draw(){
  else if(page===1)html='<div class="line"><input placeholder="课程、教师、地点或班号" value="'+esc(query)+'" oninput="query=this.value;filterList()"><label><input type="checkbox" '+(free?'checked':'')+' onchange="free=this.checked;filterList()"> 隐藏与课表冲突的班次</label></div><div class="group" id="results"></div>'
  else html=page===4?catalogView():page===2?conflicts():timetable()
  $('view').innerHTML=html
- if($('syncSlot')){$('syncSlot').append($('sync'));$('sync').disabled=busy||!!p?.demo}
+ $('sync').disabled=busy||!!p?.demo
  if($('themeSlot'))$('themeSlot').append($('theme'))
  if($('matches'))catalogRows()
  if($('results'))filterList()
@@ -99,6 +99,8 @@ function prepare(list,fixed,term,demo=false){
 }
 $('demo').onclick=()=>{
  if(p&&!confirm('替换当前未保存的计划？'))return
+ openWorkspace()
+ clearTiming(true)
  p=prepare([['城市观察','1-12周 星期二 1-2节'],['世界建筑','2-16周 星期二 1-2节'],['声音与设计','1-8周 星期三 9-11节'],['电影赏析','3-10周 星期五 5-6节']].map(([name,time],i)=>({id:'TEST0'+i+'[01]',name,time,teacher:'示范教师',credit:2,full:i===0})),[{name:'基础实验',time:'5-7周 星期五 5-8节'}],'示例学期',true)
  resetCat();page=5;note('本地演练 · 不访问官网。首选模拟满员，可勾选其他班次测试。');draw()
 }
@@ -115,18 +117,37 @@ function restoreGroups(next,saved,skipId){
  next.groups=groups.concat(suggest(next.list.filter(c=>ids.has(c.id))))
 }
 $('sync').onclick=async()=>{
+ if(busy||p?.demo)return
+ if(host&&!connected)return openSchool()
+ const entering=!$('entry').hidden
+ if(entering){
+  $('entryError').textContent='正在同步课表和收藏…'
+  $('entry').querySelectorAll('button').forEach(b=>b.disabled=true)
+ }
+ $('sync').classList.add('loading')
  const old=p
  busy=true;cancel=false;draw();note('正在读取官网页面…')
  try{
   const next=await syncSchool()
   const saved=old?.batch===next.batch?old:(await rpc('load')).plan
   restoreGroups(next,saved)
+  if(old?.batch!==next.batch||old?.term!==next.term)clearTiming(true)
   p=next
+  openWorkspace()
   connected=true
+  if($('schedule').checked&&(!$('at').value||$('timeHint').textContent.startsWith('当前批次'))){
+   clearTiming()
+   detectOpening()
+  }
   resetCat()
-  page=5;note('已读取当前列表 '+p.list.length+' 个班次。点击「找课与选课」查找剩余时间能上的课。')
- }catch(e){if(!connected)p=null;recovery(e.message)}
- finally{busy=false;draw()}
+  note('已读取当前列表 '+p.list.length+' 个班次。点击「找课与选课」查找剩余时间能上的课。')
+ }catch(e){
+  if(entering||!connected)showEntry('同步未完成 · '+e.message)
+  else recovery(e.message)
+ }finally{
+  $('entry').querySelectorAll('button').forEach(b=>b.disabled=false)
+  $('sync').classList.remove('loading');busy=false;draw()
+ }
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function submit(c){
@@ -146,9 +167,11 @@ async function outcome(){
  }
  return result||'unknown'
 }
+$('at').oninput=()=>{timeRequest++;$('timeHint').textContent='手动设置 · 本机时间'}
 $('at').onchange=draw
 $('stop').onclick=()=>{cancel=true;log('已请求停止，已提交的操作无法撤回')}
 $('start').onclick=async()=>{
+ if($('schedule').checked&&!$('at').value)return note('请填写开始时间，或关闭定时开始')
  const at=$('at').value?new Date($('at').value).getTime():0
  if($('at').value&&(!at||at<=Date.now()))return note('请选择未来时间，或清空时间立即执行')
  const names=p.groups.filter(g=>g.on).map(g=>g.ids.map(id=>course(id).name+' '+id).join(' → ')).join('\n')

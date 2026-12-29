@@ -59,16 +59,45 @@ nav button.active:hover{background:var(--soft)}
 #favoritePopup{position:fixed;z-index:10;right:24px;bottom:24px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 32px #071e2530;padding:15px 18px;max-width:380px;overflow-wrap:anywhere}
 #favoritePopup strong{display:block;font-size:16px;margin-bottom:3px;min-width:280px}
 #favoritePopup button{border:0;float:right;margin:-6px -10px 0 14px;color:var(--muted);font-size:18px;padding:2px 10px}
+html{scroll-padding-top:90px}
+header{position:sticky;top:0;z-index:5;flex-wrap:nowrap;white-space:nowrap}
+#stats{overflow:hidden;text-overflow:ellipsis}
+#sync{display:inline-flex;gap:7px;align-items:center;color:var(--accent);font-weight:600}
+#sync:disabled{opacity:.65}
+#sync.loading svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#timing{justify-content:flex-end;padding:10px 0}
+#timing small{flex:1;min-width:150px}
+#results:empty{display:none}
+#results .row:first-child{border:0}
+#results .remove{color:var(--warn);border-color:transparent}
+#results .remove:hover{background:var(--bg);border-color:var(--line)}
+@media(max-width:970px){header{padding:0 3%;gap:10px}header small{padding-left:10px}}
+#entry{min-height:100vh;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at top left,var(--soft),transparent 72%),var(--bg)}
+#entry .sheet{width:min(440px,100%);padding:36px;box-shadow:0 12px 50px #1234260a}
+#entry .brand{margin:0 0 30px}
+#entry h1{font-size:26px}
+#entry p{margin:8px 0 20px;color:var(--muted)}
+#entry button{width:100%;min-height:44px;margin-top:10px}
+#entryError:empty{display:none}
 </style>
-<aside><div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg><div>CoursePilot<small>吉大选课助手</small></div></div>
+<div id="entry"><div class="sheet">
+<div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg>CoursePilot</div>
+<h1>登录吉大选课助手</h1><p>在软件内完成学校认证，选择本学期的选课批次后同步课表和收藏。</p>
+<div id="entryError" class="note" role="status"></div>
+<button class="primary" id="signIn">登录吉林大学</button>
+<button hidden id="resumeBatch">继续上次选课批次</button>
+<button class="plain" id="tryDemo">先体验演练</button>
+</div></div>
+<aside hidden><div class="brand"><svg viewBox="0 0 40 42" fill="currentColor"><path d="M2 5 37 1 23 39 16 23 30 9 12 20Z"/><path d="M3 24 12 23 15 32 3 38Z" opacity=".5"/></svg><div>CoursePilot<small>吉大选课助手</small></div></div>
 <nav id="nav"></nav><button id="demo">载入演练</button></aside>
-<main><header><h1 id="title"></h1><small id="stats"></small><button class="push" id="login">登录吉大</button></header>
+<main hidden><header><h1 id="title"></h1><small id="stats"></small><button class="push" id="sync" title="同步课表和收藏课程"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10m0-6v6h6m-5 3a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/></svg>同步</button><button id="login">登录吉大</button></header>
 <div class="content"><div class="line" id="running"><p id="clock" aria-live="polite"></p><button class="push" hidden id="stop">停止后续操作</button></div>
 <div id="status" role="status"></div><section id="view"></section>
-<footer><div class="line" style="margin-top:18px"><span id="checks"></span><label class="push"><input id="schedule" type="checkbox"> 定时开始</label><input hidden id="at" aria-label="本机时间" type="datetime-local" step="1"></div>
+<footer><div class="line" style="margin-top:18px"><span id="checks"></span><label class="push"><input id="schedule" type="checkbox"> 定时开始</label></div><div class="line" hidden id="timing"><small id="timeHint"></small><button id="detect">读取开始时间</button><input id="at" aria-label="本机时间" type="datetime-local" step="1"></div>
 <button class="primary" id="start">一键开始选课</button></footer>
 <div hidden id="log" role="log"></div>
-<div hidden id="controls"><button id="theme">切换深色</button><button id="sync">同步课程</button></div>
+<div hidden id="controls"><button id="theme">切换深色</button></div>
 </div></main>
 <div id="favoritePopup" hidden><button aria-label="关闭收藏提示" onclick="this.parentElement.hidden=true">×</button><div role="status" aria-atomic="true"><strong id="favoriteTitle"></strong><span id="favoriteDetail"></span></div></div>
 <script>/*ENGINE*/</script><script>/*SMOKE*/ /*APP*/</script></html>

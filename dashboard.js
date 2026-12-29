@@ -11,17 +11,19 @@ const routes=[
 const icon=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 function go(n){page=n;draw();window.scrollTo(0,0)}
 function chromeUI(){
- $('controls').append($('sync'),$('theme'))
+ $('controls').append($('theme'))
  $('nav').innerHTML=routes.map(([i,t,d])=>'<button '+(page===i?'class="active" aria-current="page"':'')+' onclick="go('+i+')">'+icon(d)+t+'</button>').join('')
  $('title').textContent=routes.find(x=>x[0]===page)[1]
  $('stats').textContent=p?.term||'吉林大学'
  $('login').textContent=p?.demo?'退出演练':connected?'已登录 · 账号':'登录吉大'
- $('login').className='push '+(connected&&!p?.demo?'pill plain':'')
+ $('login').className=(connected&&!p?.demo?'pill plain':'')
  $('login').disabled=busy
  $('log').hidden=page!==6
  $('running').hidden=!busy
  document.querySelector('footer').hidden=page!==5||!p
  $('schedule').disabled=busy
+ $('timing').hidden=!$('schedule').checked
+ $('detect').disabled=busy||!!p?.demo
 }
 function dashboard(){
  const groups=p?.groups||[],active=groups.filter(g=>g.on)
@@ -31,8 +33,9 @@ function dashboard(){
  $('checks').innerHTML=!p?'':issues?'<button class="plain warn" onclick="go(2)">首选存在时间冲突，查看明细 →</button>':'<strong>✓　首选时间无冲突</strong>'
  const metrics=[['收藏班次',p?.list.length,3],['目标课程',active.length,4],['预计学分',Number.isFinite(credits)?+credits.toFixed(2):'—',1]]
  return '<div class="metrics">'+metrics.map(([title,n,i])=>'<div class="metric"><span class="tile">'+icon(routes[i][2])+'</span><div>'+title+'<b>'+(p?n:'—')+'</b></div></div>').join('')+'</div>'+
- '<div class="sheet"><div class="line"><h2>选课计划</h2><div id="syncSlot" class="push"></div></div>'+
+ '<div class="sheet"><div class="line"><h2>选课计划</h2></div>'+
  (!p?'<div class="welcome"><h2>'+(connected?'同步本学期课程':'登录后查看选课计划')+'</h2><p>'+(connected?'自动读取已排课表和收藏班次。':'使用学校账号登录并选择批次，课表与收藏会自动同步。')+'</p><button class="primary" onclick="'+(connected?"$('sync').click()":"$('login').click()")+'">'+(connected?'同步我的课程':'登录吉林大学')+'</button></div>':
+ !groups.length?'<div class="welcome"><h2>还没有收藏课程</h2><p>收藏班次后即可安排志愿。</p><button class="primary" onclick="go(4)">去找课</button></div>':
  groups.map((g,i)=>{
  const c=course(g.ids[0]),selected=g.ids.some(id=>p.fixed.some(x=>x.id===id||x.name===course(id).name))
  const status=!g.on?'已跳过':selected?'已在课表':fixedHits(c).length||picks.some(x=>x!==c&&overlap(c,x))?'有冲突':'待执行'
@@ -40,5 +43,5 @@ function dashboard(){
  }).join('')+'<div class="line" style="border-top:1px solid var(--line);padding:10px 0"><small>按各组首选估算学分</small><button class="push plain" onclick="go(0)">调整志愿顺序 →</button></div>')+'</div>'
 }
 function settings(){
- return '<div class="sheet"><div class="line"><h2>外观</h2><div class="push" id="themeSlot"></div></div><div class="line"><h2>学校账号</h2><button class="push" onclick="openSchool()">查看登录与批次</button><button onclick="rpc(\'showTable\').catch(e=>note(e.message))">查看官网课表</button></div><p class="sub" style="padding-bottom:20px">学校会话有效时自动复用。切换账号请先在学校页面退出，再重新登录。</p></div>'
+ return '<div class="sheet"><div class="line"><h2>外观</h2><div class="push" id="themeSlot"></div></div><div class="line"><h2>学校账号</h2><button class="push" onclick="openSchool()">查看登录与批次</button><button onclick="rpc(\'showTable\').catch(e=>note(e.message))">查看官网课表</button></div><p class="sub" style="padding-bottom:20px">在登录面板勾选「允许提示保存账号和密码」，登录后按提示保存。关闭提示不会删除已保存的密码。学校会话有效时自动复用。切换账号请先在学校页面退出，再重新登录。</p></div>'
 }
